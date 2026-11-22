@@ -1,6 +1,5 @@
 name: Build Android APK
 
-# 每一次 push（任意分支）都跑一次云端构建；也支持在 Actions 页手动触发。
 on:
   push:
   workflow_dispatch:
@@ -29,13 +28,24 @@ jobs:
       - name: Show versions
         run: flutter --version
 
-      # 同时会生成 android/local.properties（settings.gradle.kts 强依赖 flutter.sdk）。
       - name: Install dependencies
         run: flutter pub get
 
-      # settings.gradle.kts 里的依赖仓库已带 google()/mavenCentral() 官方兜底，
-      # 但 wrapper 的 distributionUrl 指向腾讯云镜像，云端下载可能不稳定。
-      # 这里换成官方地址，本地开发仍走镜像不受影响。
+      # ================= 新增部分开始 =================
+      # 1. 解码 Keystore (放在 android 目录下，方便 key.properties 引用)
+      - name: Decode Keystore
+        run: |
+          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > android/Release.jks
+
+      # 2. 动态生成 key.properties（用 secrets 填值）
+      - name: Create key.properties
+        run: |
+          echo "storePassword=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" > android/key.properties
+          echo "keyPassword=${{ secrets.ANDROID_KEY_PASSWORD }}" >> android/key.properties
+          echo "keyAlias=${{ secrets.ANDROID_KEY_ALIAS }}" >> android/key.properties
+          echo "storeFile=../Release.jks" >> android/key.properties
+      # ================= 新增部分结束 =================
+
       - name: Use official Gradle distribution in CI
         run: sed -i 's#^distributionUrl=.*#distributionUrl=https\\://services.gradle.org/distributions/gradle-9.5.0-all.zip#' android/gradle/wrapper/gradle-wrapper.properties
 
@@ -47,8 +57,7 @@ jobs:
         continue-on-error: true
         run: flutter test
 
-      # 没有 android/key.properties 时 build.gradle.kts 自动回退到 debug 签名，
-      # 所以这里不需要任何 secrets 也能产出可安装的 APK。
+      # 有了上面的 key.properties，这里打出的直接是签好名的 Release 包
       - name: Build release APK
         run: flutter build apk --release
 
