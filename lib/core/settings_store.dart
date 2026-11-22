@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
 
+import 'language.dart';
 import 'theme_mode.dart';
 
 /// 需要持久化的设置项。
@@ -14,10 +15,14 @@ class AppSettings {
     this.avs,
     this.memberInfo,
     this.liquidGlass = true,
+    this.language = JmLanguage.system,
   });
 
   /// 主题模式（深浅色记忆就靠它）。
   final JmThemeMode themeMode;
+
+  /// 界面语言；默认跟随系统。
+  final JmLanguage language;
 
   /// 是否开启液态玻璃。
   ///
@@ -47,6 +52,7 @@ class AppSettings {
 
   AppSettings copyWith({
     JmThemeMode? themeMode,
+    JmLanguage? language,
     List<String>? searchHistory,
     String? jwtToken,
     String? avs,
@@ -57,12 +63,14 @@ class AppSettings {
     if (clearSession) {
       return AppSettings(
         themeMode: themeMode ?? this.themeMode,
+        language: language ?? this.language,
         searchHistory: searchHistory ?? this.searchHistory,
         liquidGlass: liquidGlass ?? this.liquidGlass,
       );
     }
     return AppSettings(
       themeMode: themeMode ?? this.themeMode,
+      language: language ?? this.language,
       searchHistory: searchHistory ?? this.searchHistory,
       jwtToken: jwtToken ?? this.jwtToken,
       avs: avs ?? this.avs,
@@ -76,6 +84,7 @@ class AppSettings {
     if (identical(this, other)) return true;
     return other is AppSettings &&
         other.themeMode == themeMode &&
+        other.language == language &&
         other.jwtToken == jwtToken &&
         other.avs == avs &&
         other.liquidGlass == liquidGlass &&
@@ -86,6 +95,7 @@ class AppSettings {
   @override
   int get hashCode => Object.hash(
         themeMode,
+        language,
         Object.hashAll(searchHistory),
         jwtToken,
         avs,
@@ -133,6 +143,7 @@ class SettingsStore {
       final member = map['memberInfo'];
       return AppSettings(
         themeMode: _themeModeFrom(map['themeMode']),
+        language: JmLanguage.fromStorage(map['language']),
         searchHistory: (map['searchHistory'] as List?)
                 ?.whereType<String>()
                 .toList(growable: false) ??
@@ -156,6 +167,7 @@ class SettingsStore {
     if (file == null) return;
     final payload = jsonEncode(<String, dynamic>{
       'themeMode': _themeModeName(settings.themeMode),
+      'language': settings.language.storageName,
       'searchHistory': settings.searchHistory,
       'jwtToken': settings.jwtToken,
       'avs': settings.avs,

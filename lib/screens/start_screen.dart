@@ -8,6 +8,7 @@ import '../ui/icons/icons.dart';
 import '../ui/page.dart';
 import '../ui/states.dart';
 import 'root_shell.dart';
+import '../l10n/l10n.dart';
 
 /// 起始页：四条线路竖向排列，进入页面自动并发测速，最快线路高亮标注。
 ///
@@ -67,9 +68,11 @@ class _StartScreenState extends State<StartScreen> {
     final scheme = context.colorScheme;
 
     return JmPage(
-      // 起始页没有 bar 标题（品牌区在 body 里），也不需要返回。
+      // 起始页没有 bar 标题（品牌区在 body 里），也不需要返回；整条 bar 都去掉，
+      // 否则会留下一段 72dp 的空顶栏，把 body 里的大标题压得很低。
       title: null,
       showBack: false,
+      showBar: false,
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -77,17 +80,17 @@ class _StartScreenState extends State<StartScreen> {
           // 必须显式让开浮动顶栏，否则「选择线路」会贴到状态栏上被遮挡。
           SizedBox(height: context.appBarInset),
           Padding(
-            padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
+            padding: const EdgeInsets.fromLTRB(24, 4, 24, 8),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  '选择线路',
+                  context.l10n.startPickLine,
                   style: AppTextStyle.largeTitle.of(context, emphasized: true),
                 ),
-                const SizedBox(height: 8),
+                SizedBox(height: 8),
                 Text(
-                  app.probing ? '正在自动测速…' : '测速完成，已标注最快线路',
+                  app.probing ? context.l10n.startSpeedTesting : context.l10n.startSpeedDone,
                   style: AppTextStyle.footnote
                       .of(context)
                       .copyWith(color: scheme.onSurfaceVariant),
@@ -103,9 +106,9 @@ class _StartScreenState extends State<StartScreen> {
                   ? null
                   : app.refreshLines,
               icon: app.probing
-                  ? const ActivityIndicator(size: 18)
-                  : const GlyphIcon(AppGlyphs.speed, size: 20),
-              label: Text(app.probing ? '测速中…' : '重新测速'),
+                  ? ActivityIndicator(size: 18)
+                  : GlyphIcon(AppGlyphs.speed, size: 20),
+              label: Text(app.probing ? context.l10n.startTesting : context.l10n.startRetest),
             ),
           ),
         ],
@@ -187,7 +190,7 @@ class _LineCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = context.colorScheme;
     final failed = probe.error != null;
-    final status = entering ? '正在进入…' : _statusText();
+    final status = entering ? context.l10n.startEntering : _statusText(context);
     // FlClash 的 `delayColor` 语义：< 600ms 成功、≥ 600ms 警告、失败 error。
     final statusColor = entering || probe.pending
         ? scheme.onSurfaceVariant
@@ -243,10 +246,10 @@ class _LineCard extends StatelessWidget {
                       ),
                     ),
                     if (isFastest) ...<Widget>[
-                      const SizedBox(width: 8),
+                      SizedBox(width: 8),
                       // 状态色只上小 chip，不染整张卡。
                       TonalChip(
-                        label: '最快',
+                        label: context.l10n.startFastest,
                         color: scheme.successContainer,
                         foregroundColor: scheme.onSuccessContainer,
                       ),
@@ -274,8 +277,8 @@ class _LineCard extends StatelessWidget {
     );
   }
 
-  String _statusText() {
-    if (probe.pending) return '测速中…';
+  String _statusText(BuildContext context) {
+    if (probe.pending) return context.l10n.startTesting;
     final error = probe.error;
     if (error != null) return error;
     final kb = probe.kbPerSecond;

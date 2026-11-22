@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import '../core/image_loader.dart';
 import '../data/account_models.dart';
+import '../l10n/l10n.dart';
 import '../state/app_state.dart';
 import '../ui/icons/icons.dart';
 import '../ui/page.dart';
@@ -56,7 +57,7 @@ class _AccountScreenState extends State<AccountScreen> {
     final account = _account.text.trim();
     final password = _password.text;
     if (account.isEmpty || password.isEmpty) {
-      setState(() => _error = '请输入账号和密码');
+      setState(() => _error = context.l10n.accountMissing);
       return;
     }
 
@@ -106,28 +107,29 @@ class _AccountScreenState extends State<AccountScreen> {
       context: context,
       child: Builder(
         builder: (dialogContext) => AlertDialog(
-          title: '退出登录',
+          title: context.l10n.logout,
           destructive: true,
           actions: <Widget>[
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('取消'),
+              child: Text(dialogContext.l10n.cancel),
             ),
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('退出'),
+              child: Text(dialogContext.l10n.logoutConfirm),
             ),
           ],
-          child: const Text('退出后收藏、评论等操作需要重新登录。'),
+          child: Text(context.l10n.logoutBody),
         ),
       ),
     );
     if (confirmed != true || !mounted) return;
 
-    // 登出会先 await 服务端，这里先把提示入口拿在手里。
+    // 登出会先 await 服务端，这里先把提示入口和文案拿在手里。
+    final strings = context.l10n;
     final banner = BannerHost.maybeOf(context);
     await app.logout();
-    banner?.show('已退出登录');
+    banner?.show(strings.loggedOut);
   }
 
   @override
@@ -135,7 +137,7 @@ class _AccountScreenState extends State<AccountScreen> {
     final app = context.watch<AppState>();
 
     return JmPage(
-      title: app.loggedIn ? '我的' : '登录',
+      title: app.loggedIn ? context.l10n.tabAccount : context.l10n.tabLogin,
       // 底栏的一级页面，没有上级可返回。
       showBack: false,
       loading: _submitting,
@@ -150,20 +152,25 @@ class _AccountScreenState extends State<AccountScreen> {
 
     return ListView(
       // 这一页在底栏框架里：底部让开浮动 dock，用 context.bottomInset 取高度。
-      padding: EdgeInsets.fromLTRB(16, 32, 16, 24 + context.bottomInset),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        context.appBarInset + 8,
+        16,
+        24 + context.bottomInset,
+      ),
       children: <Widget>[
         Center(
           child: GlyphIcon(AppGlyphs.account, size: 64, color: scheme.primary),
         ),
-        const SizedBox(height: 16),
+        SizedBox(height: 16),
         Text(
-          '禁漫账号',
+          context.l10n.accountTitle,
           textAlign: TextAlign.center,
           style: AppTextStyle.title2.of(context, emphasized: true),
         ),
-        const SizedBox(height: 6),
+        SizedBox(height: 6),
         Text(
-          '登录后可收藏、评论、同步浏览历史',
+          context.l10n.accountSubtitle,
           textAlign: TextAlign.center,
           style: AppTextStyle.footnote
               .of(context)
@@ -178,9 +185,9 @@ class _AccountScreenState extends State<AccountScreen> {
           autocorrect: false,
           enableSuggestions: false,
           textInputAction: TextInputAction.next,
-          decoration: const InputDecoration(
-            hintText: '账号 / 邮箱',
-            prefixIcon: GlyphIcon(AppGlyphs.account),
+          decoration: InputDecoration(
+            hintText: context.l10n.accountField,
+            prefixIcon: const GlyphIcon(AppGlyphs.account),
           ),
           onSubmitted: (_) => _passwordFocus.requestFocus(),
         ),
@@ -194,10 +201,12 @@ class _AccountScreenState extends State<AccountScreen> {
           enableSuggestions: false,
           textInputAction: TextInputAction.done,
           decoration: InputDecoration(
-            hintText: '密码',
-            prefixIcon: const GlyphIcon(AppGlyphs.lock),
+            hintText: context.l10n.passwordField,
+            prefixIcon: GlyphIcon(AppGlyphs.lock),
             suffixIcon: IconButton(
-              tooltip: _obscure ? '显示密码' : '隐藏密码',
+              tooltip: _obscure
+                  ? context.l10n.showPassword
+                  : context.l10n.hidePassword,
               onPressed: () => setState(() => _obscure = !_obscure),
               icon: GlyphIcon(_obscure ? AppGlyphs.eyeOff : AppGlyphs.eye),
             ),
@@ -222,16 +231,16 @@ class _AccountScreenState extends State<AccountScreen> {
             ],
           ),
         ],
-        const SizedBox(height: 24),
+        SizedBox(height: 24),
         FilledButton(
           onPressed: _busy ? null : _submit,
           child: _busy
               ? ActivityIndicator(size: 20, color: scheme.onPrimary)
-              : const Text('登录'),
+              : Text(context.l10n.tabLogin),
         ),
-        const SizedBox(height: 16),
+        SizedBox(height: 16),
         Text(
-          '登录后长期有效，服务端失效时需重新登录',
+          context.l10n.accountFootnote,
           textAlign: TextAlign.center,
           style: AppTextStyle.footnote
               .of(context)
@@ -249,7 +258,12 @@ class _AccountScreenState extends State<AccountScreen> {
 
     return ListView(
       // 同上：底部让开浮动 dock。
-      padding: EdgeInsets.fromLTRB(16, 8, 16, 24 + context.bottomInset),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        context.appBarInset + 4,
+        16,
+        24 + context.bottomInset,
+      ),
       children: <Widget>[
         Row(
           children: <Widget>[
@@ -260,7 +274,9 @@ class _AccountScreenState extends State<AccountScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   Text(
-                    app.username.isEmpty ? '已登录' : app.username,
+                    app.username.isEmpty
+                        ? context.l10n.profileFallback
+                        : app.username,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyle.title2.of(context, emphasized: true),
@@ -279,56 +295,56 @@ class _AccountScreenState extends State<AccountScreen> {
             ),
           ],
         ),
-        const SizedBox(height: 24),
-        const SectionHeader(title: '我的内容'),
+        SizedBox(height: 24),
+        SectionHeader(title: context.l10n.myContent),
         SectionCard(
           children: <Widget>[
             NavigationRow(
               glyph: AppGlyphs.heart,
-              title: '我的收藏',
+              title: context.l10n.myFavorites,
               onPressed: () => _openAlbums(
-                '我的收藏',
+                context.l10n.myFavorites,
                 (page) => app.client.favorites(page: page),
-                '还没有收藏任何作品',
+                context.l10n.favoritesEmpty,
               ),
             ),
             NavigationRow(
               glyph: AppGlyphs.clock,
-              title: '浏览历史',
+              title: context.l10n.watchHistory,
               onPressed: () => _openAlbums(
-                '浏览历史',
+                context.l10n.watchHistory,
                 (page) => app.client.watchList(page: page),
-                '还没有浏览记录',
+                context.l10n.historyEmpty,
               ),
             ),
             NavigationRow(
               glyph: AppGlyphs.bookmarks,
-              title: '我的关注',
+              title: context.l10n.myTracking,
               onPressed: () => _openAlbums(
-                '我的关注',
+                context.l10n.myTracking,
                 (page) => app.client.trackingList(page: page),
-                '还没有关注的作品',
+                context.l10n.trackingEmpty,
               ),
             ),
             NavigationRow(
               glyph: AppGlyphs.bell,
-              title: '站内通知',
+              title: context.l10n.notifications,
               onPressed: _openNotifications,
             ),
           ],
         ),
-        const SizedBox(height: 24),
+        SizedBox(height: 24),
         // 破坏性动作：`danger` 上 `ColorScheme.destructive`（iOS systemRed），
         // 不用 `error`（那是「出错了」）。
         SettingRow(
           glyph: AppGlyphs.logout,
-          title: '退出登录',
+          title: context.l10n.logout,
           danger: true,
           onPressed: () => _logout(app),
         ),
-        const SizedBox(height: 16),
+        SizedBox(height: 16),
         Text(
-          '登录状态长期有效；若服务端判定失效，会自动退出并要求重新登录。',
+          context.l10n.accountNote,
           style: AppTextStyle.footnote
               .of(context)
               .copyWith(color: scheme.onSurfaceVariant),

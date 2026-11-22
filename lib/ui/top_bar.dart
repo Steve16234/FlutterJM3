@@ -14,11 +14,18 @@ class JmBarAction {
     required this.glyph,
     required this.tooltip,
     required this.onPressed,
+    this.label,
   });
 
   final Glyph glyph;
   final String tooltip;
   final VoidCallback onPressed;
+
+  /// 玻璃按钮上跟着图标一起显示的文字；`null` = 只有圆钮（默认行为）。
+  ///
+  /// 一级入口（下载 / 收藏 / 关注）给文案更认得出；刷新、更多这类大家
+  /// 一眼就懂的动作保持圆钮，顶栏才不会太吵。
+  final String? label;
 }
 
 /// 顶栏玻璃按钮直径。
@@ -66,6 +73,136 @@ class GlassIconButton extends StatelessWidget {
       icon: GlyphIcon(glyph, color: iconColor),
       semanticLabel: tooltip,
       onPressed: onPressed,
+    );
+  }
+}
+
+/// 「图标 + 文字」的玻璃胶囊按钮：给顶栏动作加上可见文案。
+///
+/// 和 [GlassIconButton] 是同一套材质，只是不再裁成圆：液态玻璃下是一枚
+/// pill 透镜（色散 + 折射 + 轻微雾化），低性能模式回落成实底浮层胶囊。
+/// 高度固定 44dp，文字用 footnote 加粗，和 iOS 26 的工具栏胶囊一致。
+///
+/// [expanded] 为 false 时文字卷起、按钮缩回 44dp 圆钮，配合 [revealDuration]
+/// 就是首页「每周必看」那种卷轴式提示。
+class GlassLabelButton extends StatelessWidget {
+  const GlassLabelButton({
+    super.key,
+    required this.glyph,
+    required this.label,
+    required this.tooltip,
+    required this.onPressed,
+    this.iconColor,
+    this.expanded = true,
+    this.revealDuration = const Duration(milliseconds: 420),
+  });
+
+  final Glyph glyph;
+
+  /// 图标右侧的文字（下载 / 收藏 / 关注），保持 1 行，放不下就省略。
+  final String label;
+  final String tooltip;
+  final VoidCallback onPressed;
+
+  /// 选中态着色（已收藏 / 已关注这类），null 走主题默认色。
+  final Color? iconColor;
+
+  /// 文字是否展开。收起时宽度回到 [GlassIconButton] 的 44dp 圆钮。
+  final bool expanded;
+
+  /// 卷起 / 展开的时长。
+  final Duration revealDuration;
+
+  static const double _height = 44;
+  static const double _iconSize = 18;
+  static const double _gap = 6;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.colorScheme;
+    final textStyle = AppTextStyle.footnote
+        .of(context, emphasized: true)
+        .copyWith(color: scheme.onSurface);
+    // 卷轴式展开：先量出文字的整宽，外面套一个 0 ↔ 整宽的裁剪窗口，
+    // 文字本身始终按整宽左对齐、被裁掉右侧——窗口变宽就逐字露出来，
+    // 而不是整段文字一起缩放（AnimatedSize 的默认观感）。
+    final painter = TextPainter(
+      text: TextSpan(text: label, style: textStyle),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final labelWidth = painter.width + _gap;
+    painter.dispose();
+
+    final content = AnimatedContainer(
+      duration: revealDuration,
+      curve: Curves.easeOutCubic,
+      // 收起到 44dp 时图标两侧各 (44 - 18) / 2 = 13dp，正好是圆钮的留白。
+      padding: EdgeInsets.symmetric(horizontal: expanded ? 14 : 13),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          GlyphIcon(glyph, size: _iconSize, color: iconColor),
+          AnimatedContainer(
+            duration: revealDuration,
+            curve: Curves.easeOutCubic,
+            width: expanded ? labelWidth : 0,
+            alignment: AlignmentDirectional.centerStart,
+            clipBehavior: Clip.hardEdge,
+            // container.dart 断言：clipBehavior 非 none 时必须给非空 decoration。
+            decoration: const BoxDecoration(),
+            child: SizedBox(
+              width: labelWidth,
+              child: Padding(
+                padding: const EdgeInsetsDirectional.only(start: _gap),
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: textStyle,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final Widget surface;
+    if (LiquidGlassScope.of(context)) {
+      // 和胶囊顶栏 / 搜索框同一档：弱透镜、不放大内容，只留一点雾化。
+      surface = LiquidGlass(
+        style: LiquidGlassStyle.pill(scheme).copyWith(blur: 0, hazeBlur: 12),
+        borderRadius: AppRadius.all(AppCorner.full),
+        shadows: const <BoxShadow>[
+          BoxShadow(
+            color: Color(0x33000000),
+            blurRadius: 16,
+            offset: Offset(0, 6),
+          ),
+        ],
+        child: SizedBox(height: _height, child: content),
+      );
+    } else {
+      // 低性能模式和刷新圆钮同一档磨砂：走 ios_liquid_glass 的
+      // BackdropFilter 回落（而不是不透明实底），日历按钮的磨砂才不会丢。
+      // 用 Container 而非 IconButton 版本，因为这里要装「图标 + 文字」。
+      surface = ilg.LiquidGlassContainer(
+        borderRadius: _height / 2,
+        style: frostFallbackStyle,
+        height: _height,
+        onTap: onPressed,
+        child: content,
+      );
+    }
+
+    return Semantics(
+      button: true,
+      label: tooltip,
+      onTap: onPressed,
+      child: surface,
     );
   }
 }
@@ -194,12 +331,19 @@ class JmTopBar extends StatelessWidget implements PreferredSizeWidget {
           padding: const EdgeInsets.only(left: 8),
           child: Tooltip(
             message: action.tooltip,
-            child: _glassIcon(
-              context,
-              glyph: action.glyph,
-              tooltip: action.tooltip,
-              onPressed: action.onPressed,
-            ),
+            child: action.label == null
+                ? _glassIcon(
+                    context,
+                    glyph: action.glyph,
+                    tooltip: action.tooltip,
+                    onPressed: action.onPressed,
+                  )
+                : GlassLabelButton(
+                    glyph: action.glyph,
+                    label: action.label!,
+                    tooltip: action.tooltip,
+                    onPressed: action.onPressed,
+                  ),
           ),
         ),
     ];

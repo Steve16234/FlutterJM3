@@ -8,6 +8,7 @@ import '../ui/icons/icons.dart';
 import '../ui/page.dart';
 import '../ui/states.dart';
 import '../widgets/openable_album.dart';
+import '../l10n/l10n.dart';
 
 /// 分页数据源签名：给定页码返回一页数据。
 typedef PageLoader = Future<PagedAlbums> Function(int page);
@@ -144,7 +145,7 @@ class _PagedAlbumScreenState extends State<PagedAlbumScreen> {
       } else {
         // 已有数据：保留旧列表，只提示一句（规约 §5）。
         BannerHost.maybeOf(context)?.show(
-          '刷新失败：$e',
+          context.l10n.refreshFailed('$e'),
           level: BannerLevel.error,
         );
       }
@@ -169,7 +170,7 @@ class _PagedAlbumScreenState extends State<PagedAlbumScreen> {
       actions: <JmBarAction>[
         JmBarAction(
           glyph: AppGlyphs.refresh,
-          tooltip: '刷新',
+          tooltip: context.l10n.refresh,
           onPressed: _refresh,
         ),
       ],
@@ -180,10 +181,10 @@ class _PagedAlbumScreenState extends State<PagedAlbumScreen> {
   Widget _body(BuildContext context, String imgHost) {
     // 三态只在「一条数据都没有」时占整页；已有数据时刷新不换成 Loading（会闪）。
     if (_items.isEmpty) {
-      if (_loading) return const JmLoading();
+      if (_loading) return JmLoading();
       final error = _error;
       if (error != null) return JmError(message: error, onRetry: _refresh);
-      return const JmEmpty(message: '没有内容');
+      return JmEmpty(message: context.l10n.emptyNoContent);
     }
     return widget.asGrid ? _grid(imgHost) : _list(imgHost);
   }
@@ -193,7 +194,12 @@ class _PagedAlbumScreenState extends State<PagedAlbumScreen> {
       controller: _controller,
       slivers: <Widget>[
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            context.appBarInset + 4,
+            16,
+            16,
+          ),
           sliver: SliverGrid(
             // 190 / 0.52 是旧页面的比例，全项目 5 处一致，别改。
             gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
@@ -219,6 +225,12 @@ class _PagedAlbumScreenState extends State<PagedAlbumScreen> {
   Widget _list(String imgHost) {
     return PrismListView(
       controller: _controller,
+      padding: EdgeInsets.fromLTRB(
+        16,
+        context.appBarInset + 4,
+        16,
+        16,
+      ),
       itemCount: _items.length + 1,
       itemBuilder: (context, index) {
         if (index == _items.length) {
@@ -246,8 +258,8 @@ class _PagedAlbumScreenState extends State<PagedAlbumScreen> {
           child: Center(
             child: TextButton.icon(
               onPressed: _loadNext,
-              icon: const GlyphIcon(AppGlyphs.refresh, size: 18),
-              label: Text('加载失败，点击重试：$_error'),
+              icon: GlyphIcon(AppGlyphs.refresh, size: 18),
+              label: Text(context.l10n.loadFailedRetryErr('$_error')),
             ),
           ),
         ),
@@ -256,7 +268,7 @@ class _PagedAlbumScreenState extends State<PagedAlbumScreen> {
           padding: const EdgeInsets.symmetric(vertical: 20),
           child: Center(
             child: Text(
-              '已经到底了',
+              context.l10n.endOfList,
               style: AppTextStyle.footnote
                   .of(context)
                   .copyWith(color: scheme.onSurfaceVariant),
@@ -300,7 +312,7 @@ class LatestListScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final client = context.read<AppState>().client;
     return PagedAlbumScreen(
-      title: '最新更新',
+      title: context.l10n.homeLatest,
       asGrid: true,
       loader: (page) async {
         final list = await client.latest(page: page);

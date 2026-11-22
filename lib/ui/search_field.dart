@@ -3,6 +3,8 @@ import 'package:flutter/widgets.dart';
 import 'package:ios_liquid_glass/ios_liquid_glass.dart' as ilg;
 import 'package:prism_ui/prism_ui.dart';
 
+import '../l10n/l10n.dart';
+
 import 'glass_fallback.dart' show frostFallbackStyle;
 import 'icons/icons.dart';
 
@@ -38,7 +40,7 @@ class JmSearchField extends StatefulWidget {
   const JmSearchField({
     super.key,
     this.controller,
-    this.hint = '搜索',
+    this.hint,
     this.onChanged,
     this.onSubmitted,
     this.onClear,
@@ -47,7 +49,8 @@ class JmSearchField extends StatefulWidget {
   });
 
   final TextEditingController? controller;
-  final String hint;
+  /// 占位文案；null 时用当前语言的「搜索」。
+  final String? hint;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
   final VoidCallback? onClear;
@@ -195,5 +198,5 @@ class _JmSearchFieldState extends State<JmSearchField> {
   /// prism 的文案（应用里注册了 `JmUiLocalizations`）；拿不到时退回中文。
   static String _clearLabel(BuildContext context) =>
       Localizations.of<UiLocalizations>(context, UiLocalizations)?.clearSearch ??
-      '清空搜索';
+      context.l10n.clearSearchText;
 }

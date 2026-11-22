@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+import '../l10n/l10n.dart';
+
 import 'icons/icons.dart';
 import 'top_bar.dart';
 
@@ -159,7 +161,7 @@ class JmPage extends StatelessWidget {
   /// 返回按钮的提示文案：拿得到 prism 的本地化就用它（应用里已注册
   /// `JmUiLocalizations`），拿不到就退回中文，不让一个 tooltip 把页面 assert 掉。
   static String _backLabel(BuildContext context) =>
-      Localizations.of<UiLocalizations>(context, UiLocalizations)?.back ?? '返回';
+      Localizations.of<UiLocalizations>(context, UiLocalizations)?.back ?? context.l10n.back;
 }
 
 /// 不垫物理 Padding，让 body 从屏幕顶端铺满。

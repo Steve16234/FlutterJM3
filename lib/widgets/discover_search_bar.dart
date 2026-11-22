@@ -2,6 +2,8 @@ import 'package:flutter/widgets.dart';
 import 'package:ios_liquid_glass/ios_liquid_glass.dart' as ilg;
 import 'package:prism_ui/prism_ui.dart';
 
+import '../l10n/l10n.dart';
+
 import '../ui/glass_fallback.dart' show frostFallbackStyle;
 import '../ui/icons/icons.dart';
 import '../ui/search_field.dart';
@@ -166,10 +168,10 @@ class _DiscoverSearchBarState extends State<DiscoverSearchBar> {
             size: 20,
             color: scheme.onSurfaceVariant,
           ),
-          const SizedBox(width: 8),
+          SizedBox(width: 8),
           Expanded(
             child: Text(
-              '搜索',
+              context.l10n.searchTitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: AppTextStyle.body
@@ -204,10 +206,10 @@ class _DiscoverSearchBarState extends State<DiscoverSearchBar> {
     return JmSearchField(
       key: const ValueKey<String>('expanded'),
       controller: widget.controller,
-      hint: '搜索漫画 / 作者 / 标签，或输入 JM 号直达…',
+      hint: context.l10n.searchPlaceholder,
       autofocus: true,
       leading: Tooltip(
-        message: '关闭搜索',
+        message: context.l10n.searchClose,
         child: PressRegion(
           onTap: _collapse,
           child: const Center(

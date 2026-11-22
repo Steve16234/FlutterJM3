@@ -14,6 +14,7 @@ import 'package:prism_ui/theme_data.dart';
 import 'package:prism_ui/typography.dart';
 
 import 'fade_box.dart';
+import 'physical_press.dart';
 import 'press_surface.dart';
 import 'scaffold.dart';
 import 'text.dart';
@@ -119,6 +120,7 @@ class Card extends StatelessWidget {
     this.statesController,
     this.inert = false,
     this.fillsSelection = false,
+    this.physicalPress = true,
     required this.child,
   }) : isSelected = isSelected ?? false;
 
@@ -126,6 +128,7 @@ class Card extends StatelessWidget {
   final bool inert;
   final bool enterAnimated;
   final bool enterActionsOnRight;
+  final bool physicalPress;
 
   /// A selected card keeps its fill unless [fillsSelection]; callers mark it.
   final bool isSelected;
@@ -228,7 +231,12 @@ class Card extends StatelessWidget {
         ),
       ),
     );
-    return enterAnimated ? FadeScaleEnterBox(child: card) : card;
+    final themedCard = enterAnimated ? FadeScaleEnterBox(child: card) : card;
+    return PhysicalPress(
+      enabled: physicalPress && onPressed != null && !inert,
+      shape: shape ?? AppShape.all(radius ?? AppCorner.md),
+      child: themedCard,
+    );
   }
 
   static KeyEventResult _enterActionOnRight(FocusNode _, KeyEvent event) {

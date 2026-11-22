@@ -6,8 +6,10 @@ import 'package:provider/provider.dart';
 // 用前缀导入避免和我们的领域枚举 JmThemeMode 混淆。
 import 'package:prism_ui/prism_ui.dart' as prism;
 
+import 'core/language.dart';
 import 'core/page_cache.dart';
 import 'core/theme_mode.dart';
+import 'l10n/l10n.dart';
 import 'screens/start_screen.dart';
 import 'state/app_state.dart';
 import 'theme/prism_host.dart';
@@ -32,10 +34,11 @@ class FlutterJMApp extends StatelessWidget {
         unawaited(app.restoreSettings());
         return app;
       },
-      // 只监听影响应用根的两项（主题 + 液态玻璃）：线路测速、搜索历史等
+      // 只监听影响应用根的三项（主题 + 玻璃 + 语言）：线路测速、搜索历史等
       // 状态变更不该重建整个应用。
-      child: Selector<AppState, ({JmThemeMode theme, bool glass})>(
-        selector: (_, app) => (theme: app.themeMode, glass: app.liquidGlass),
+      child: Selector<AppState, ({JmThemeMode theme, bool glass, JmLanguage language})>(
+        selector: (_, app) =>
+            (theme: app.themeMode, glass: app.liquidGlass, language: app.language),
         builder: (context, settings, _) {
           final themeMode = settings.theme;
           return prism.PrismApp(
@@ -49,9 +52,20 @@ class FlutterJMApp extends StatelessWidget {
               JmThemeMode.light => prism.ThemeMode.light,
               JmThemeMode.dark => prism.ThemeMode.dark,
             },
-            // prism 的组件（sheet / dialog / 右键菜单 / 返回按钮）要从这里取文案。
+            // 界面语言：null = 跟随系统。四种语言之外由 delegate 回落简体中文。
+            locale: settings.language.locale,
+            supportedLocales: const <Locale>[
+              Locale('zh', 'CN'),
+              Locale('zh', 'TW'),
+              Locale('zh', 'HK'),
+              Locale('en'),
+              Locale('ja'),
+            ],
+            // prism 的组件（sheet / dialog / 右键菜单 / 返回按钮）要从这里取文案；
+            // JmLocalizations 是应用自己的文案表。
             localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
               JmUiLocalizations.delegate,
+              JmLocalizations.delegate,
             ],
             // 液态玻璃（FlClash 的 Liquid Glass）：dock、bar 按钮、搜索框、
             // 弹窗菜单与 alert 都会用 shader 折射背后的内容。

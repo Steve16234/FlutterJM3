@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import '../l10n/jm_strings.dart';
 
 import '../data/account_models.dart';
 import '../data/models.dart';
@@ -208,10 +209,10 @@ class GatewayClient {
       }
       final dynamic json =
           jsonDecode(utf8.decode(res.bodyBytes, allowMalformed: true));
-      if (json is! Map) throw const GatewayException('数据格式异常');
+      if (json is! Map) throw GatewayException(JmStrings.current.errBadData);
       final code = json['code'];
       if (code is int && code != 200) {
-        throw GatewayException('线路返回 $code');
+        throw GatewayException(JmStrings.current.errLineCode(code));
       }
       return res.bodyBytes.length;
     }
@@ -247,9 +248,9 @@ class GatewayClient {
   }
 
   static String _describeError(Object e) {
-    if (e is TimeoutException) return '连接超时';
+    if (e is TimeoutException) return JmStrings.current.errTimeout;
     if (e is GatewayException) return e.message;
-    return '无法连接';
+    return JmStrings.current.errConnect;
   }
 
   Future<List<String>> _resolveHosts() async {
@@ -320,7 +321,7 @@ class GatewayClient {
         await Future<void>.delayed(Duration(milliseconds: 400 * (attempt + 1)));
       }
     }
-    throw GatewayException(lastError?.toString() ?? '网络请求失败');
+    throw GatewayException(lastError?.toString() ?? JmStrings.current.errNetwork);
   }
 
   dynamic _decodeBody(String body, int ts, String path) {
@@ -330,7 +331,7 @@ class GatewayClient {
     final code = json['code'];
     if (code == 401 || code == '401') {
       if (loggedIn) _handleUnauthorized();
-      throw const GatewayException('登录已失效，请重新登录');
+      throw GatewayException(JmStrings.current.errSessionExpired);
     }
 
     final data = json['data'];
@@ -414,7 +415,7 @@ class GatewayClient {
         data is Map ? data.cast<String, dynamic>() : <String, dynamic>{};
     final token = (map['jwttoken'] ?? '').toString();
     if (token.isEmpty) {
-      throw const GatewayException('登录失败，请检查账号或密码');
+      throw GatewayException(JmStrings.current.errLoginFailed);
     }
 
     final avs = (map['s'] ?? '').toString();
@@ -483,7 +484,7 @@ class GatewayClient {
         await Future<void>.delayed(Duration(milliseconds: 400 * (attempt + 1)));
       }
     }
-    throw GatewayException(lastError?.toString() ?? '网络请求失败');
+    throw GatewayException(lastError?.toString() ?? JmStrings.current.errNetwork);
   }
 
   // ---------------------------------------------------------------- 业务接口
@@ -600,6 +601,59 @@ class GatewayClient {
   Future<Map<String, dynamic>> comicRead(String id) async {
     final data = await get('comic_read', query: <String, String>{'id': id});
     return data is Map ? data.cast<String, dynamic>() : <String, dynamic>{};
+  }
+
+  /// 服务端打包下载（章节 ID）。解密后含 download_url / fileSize / title / status。
+  /// 未登录时 status == '0'。
+  Future<Map<String, dynamic>> albumDownload2(String chapterId) async {
+    final data = await get('album_download_2/$chapterId');
+    return data is Map ? data.cast<String, dynamic>() : <String, dynamic>{};
+  }
+
+  /// 直接下载外部 URL 的原始字节（download_url / 图片），带图片 Referer 头。
+  Future<Uint8List> downloadBytes(String url) async {
+    final bytes = await downloadBytesStreaming(url);
+    return bytes.bytes;
+  }
+
+  /// 流式下载：用 [onProgress] 报告本次收到的字节/总字节。
+  /// 服务端不给 Content-Length 时 total 为 -1。
+  /// [startByte] > 0 时发 Range 请求，服务端支持则只返回剩余部分。
+  Future<StreamedBytes> downloadBytesStreaming(
+    String url, {
+    void Function(int received, int total)? onProgress,
+    int startByte = 0,
+  }) async {
+    final uri = Uri.parse(url);
+    final headers = <String, String>{
+      'User-Agent': 'okhttp/4.9.2',
+      'Referer': 'https://18comic.vip/',
+    };
+    if (startByte > 0) headers['Range'] = 'bytes=$startByte-';
+    final request = http.Request('GET', uri)..headers.addAll(headers);
+    final res = await _client
+        .send(request)
+        .timeout(const Duration(seconds: 60));
+    // 206 = Partial Content（Range 生效）；200 = 服务端忽略 Range，需从头覆盖。
+    if (res.statusCode != 200 && res.statusCode != 206) {
+      await res.stream.drain<void>();
+      throw GatewayException(JmStrings.current.errDownloadHttp(res.statusCode));
+    }
+    final resumed = res.statusCode == 206;
+    // 206 的 Content-Length 只是剩余长度，加上起点才是文件总长。
+    final rawLength = res.contentLength ?? -1;
+    final total = rawLength < 0 ? -1 : (resumed ? rawLength + startByte : rawLength);
+    final accumulated = <int>[];
+    var received = 0;
+    await for (final chunk in res.stream) {
+      accumulated.addAll(chunk);
+      received += chunk.length;
+      onProgress?.call(received, total);
+    }
+    if (received == 0 && startByte == 0) {
+      throw GatewayException(JmStrings.current.errDownloadEmpty);
+    }
+    return StreamedBytes(Uint8List.fromList(accumulated), total, resumed);
   }
 
   /// 章节信息。
@@ -837,4 +891,14 @@ class GatewayClient {
   }
 
   void dispose() => _client.close();
+}
+
+/// 流式下载的产物：[bytes] 是本次收到的字节（Range 续传时只是剩余部分），
+/// [total] 是文件总长度（-1 为未知），[resumed] 表示服务端接受了 Range 请求。
+class StreamedBytes {
+  const StreamedBytes(this.bytes, this.total, this.resumed);
+
+  final Uint8List bytes;
+  final int total;
+  final bool resumed;
 }

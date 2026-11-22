@@ -55,7 +55,12 @@ class SectionHeader extends StatelessWidget {
 /// 可滚动的长列表（几十行）用 `ListHeader` + `generateGroup` 的 sliver 版本，
 /// 这张卡是一次性构建全部子行的 `Column`。
 class SectionCard extends StatelessWidget {
-  const SectionCard({super.key, required this.children, this.padding});
+  const SectionCard({
+    super.key,
+    required this.children,
+    this.padding,
+    this.dividers = true,
+  });
 
   /// 行（`SettingRow` / `NavigationRow` / `ValueRow`）或任何放在行位上的 widget。
   final List<Widget> children;
@@ -63,13 +68,19 @@ class SectionCard extends StatelessWidget {
   /// 卡片内边距；默认 0，行的左右 16 由 `ListRow` 自己给。
   final EdgeInsets? padding;
 
+  /// 行间是否画发丝线。
+  ///
+  /// 行与行之间默认有线；但「行 + 内联控件（分段滑块 / 芯片组）」这种卡片里
+  /// 线会横穿控件的上下沿，看着像一堆多余的横杠，这种卡就传 false。
+  final bool dividers;
+
   @override
   Widget build(BuildContext context) {
     final level = context.raisedSurfaceLevel;
     final scheme = context.colorScheme;
     final rows = <Widget>[];
     for (var i = 0; i < children.length; i++) {
-      if (i > 0) {
+      if (i > 0 && dividers) {
         rows.add(const _Hairline());
       }
       rows.add(children[i]);

@@ -1,3 +1,4 @@
+import '../l10n/jm_strings.dart';
 import 'models.dart';
 
 String _s(dynamic v, [String fallback = '']) =>
@@ -31,7 +32,7 @@ class FavoriteFolder {
   factory FavoriteFolder.fromJson(Map<String, dynamic> json) {
     return FavoriteFolder(
       id: _s(json['id'] ?? json['folder_id'] ?? json['FID']),
-      name: _s(json['name'] ?? json['folder_name'], '收藏夹'),
+      name: _s(json['name'] ?? json['folder_name'], JmStrings.current.favoriteFolder),
       count: _i(json['count'] ?? json['total']),
     );
   }
@@ -75,7 +76,7 @@ class AccountNotification {
   factory AccountNotification.fromJson(Map<String, dynamic> json) {
     return AccountNotification(
       id: _s(json['id'] ?? json['ID']),
-      title: _s(json['title'] ?? json['name'], '通知'),
+      title: _s(json['title'] ?? json['name'], JmStrings.current.notificationFallback),
       content: htmlToPlainText(
         _s(json['content'] ?? json['message'] ?? json['text']),
       ),

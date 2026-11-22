@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+import '../l10n/jm_strings.dart';
 import 'prism_theme.dart';
 
 /// prism_ui 组件自己会用到的文案。
@@ -10,74 +11,182 @@ import 'prism_theme.dart';
 /// 都会调 `UiLocalizations.of(context)`，而它在缺省会直接 assert 失败
 /// （`packages/prism_ui/lib/l10n.dart:11`）。所以必须在 App 上注册这个 delegate。
 ///
-/// 应用目前只有中文界面，所以固定返回中文；以后要多语言时，把这里换成
-/// 从 ARB 生成的查找表即可。
+/// 和应用的 [JmStrings] 走同一套语言判定（`JmStrings.forLocale`），
+/// 这样组件文案和页面文案不会一个中文一个英文。
 class JmUiLocalizations extends UiLocalizations {
-  JmUiLocalizations();
+  JmUiLocalizations(this._values);
+
+  final Map<String, String> _values;
 
   static const LocalizationsDelegate<UiLocalizations> delegate =
       _JmUiLocalizationsDelegate();
 
-  @override
-  String get back => '返回';
+  /// 按语言挑一张表；四种语言之外一律回落简体中文。
+  static JmUiLocalizations forLocale(Locale locale) {
+    final resolved = JmStrings.forLocale(locale).locale;
+    final table = switch (resolved.languageCode) {
+      'en' => _en,
+      'ja' => _ja,
+      'zh' => resolved.countryCode == 'TW' ? _zhHant : _zh,
+      _ => _zh,
+    };
+    return JmUiLocalizations(table);
+  }
+
+  String _v(String key) => _values[key] ?? _zh[key]!;
 
   @override
-  String get cancel => '取消';
+  String get back => _v('back');
 
   @override
-  String get clearSearch => '清空搜索';
+  String get cancel => _v('cancel');
 
   @override
-  String get close => '关闭';
+  String get clearSearch => _v('clearSearch');
 
   @override
-  String get copy => '复制';
+  String get close => _v('close');
 
   @override
-  String get cut => '剪切';
+  String get copy => _v('copy');
 
   @override
-  String get dialog => '对话框';
+  String get cut => _v('cut');
 
   @override
-  String get hidePassword => '隐藏密码';
+  String get dialog => _v('dialog');
 
   @override
-  String get more => '更多';
+  String get hidePassword => _v('hidePassword');
 
   @override
-  String get noSearchResults => '没有搜索结果';
+  String get more => _v('more');
 
   @override
-  String get paste => '粘贴';
+  String get noSearchResults => _v('noSearchResults');
 
   @override
-  String get reset => '重置';
+  String get paste => _v('paste');
 
   @override
-  String get select => '选择';
+  String get reset => _v('reset');
 
   @override
-  String get search => '搜索';
+  String get select => _v('select');
 
   @override
-  String get selectAll => '全选';
+  String get search => _v('search');
 
   @override
-  String get showLess => '收起';
+  String get selectAll => _v('selectAll');
 
   @override
-  String get showMore => '展开';
+  String get showLess => _v('showLess');
 
   @override
-  String get showPassword => '显示密码';
+  String get showMore => _v('showMore');
 
   @override
-  String get sort => '排序';
+  String get showPassword => _v('showPassword');
 
   @override
-  String get submit => '确定';
+  String get sort => _v('sort');
+
+  @override
+  String get submit => _v('submit');
 }
+
+const Map<String, String> _zh = <String, String>{
+  'back': '返回',
+  'cancel': '取消',
+  'clearSearch': '清空搜索',
+  'close': '关闭',
+  'copy': '复制',
+  'cut': '剪切',
+  'dialog': '对话框',
+  'hidePassword': '隐藏密码',
+  'more': '更多',
+  'noSearchResults': '没有搜索结果',
+  'paste': '粘贴',
+  'reset': '重置',
+  'select': '选择',
+  'search': '搜索',
+  'selectAll': '全选',
+  'showLess': '收起',
+  'showMore': '展开',
+  'showPassword': '显示密码',
+  'sort': '排序',
+  'submit': '确定',
+};
+
+const Map<String, String> _zhHant = <String, String>{
+  'back': '返回',
+  'cancel': '取消',
+  'clearSearch': '清空搜尋',
+  'close': '關閉',
+  'copy': '複製',
+  'cut': '剪下',
+  'dialog': '對話框',
+  'hidePassword': '隱藏密碼',
+  'more': '更多',
+  'noSearchResults': '沒有搜尋結果',
+  'paste': '貼上',
+  'reset': '重設',
+  'select': '選取',
+  'search': '搜尋',
+  'selectAll': '全選',
+  'showLess': '收合',
+  'showMore': '展開',
+  'showPassword': '顯示密碼',
+  'sort': '排序',
+  'submit': '確定',
+};
+
+const Map<String, String> _en = <String, String>{
+  'back': 'Back',
+  'cancel': 'Cancel',
+  'clearSearch': 'Clear search',
+  'close': 'Close',
+  'copy': 'Copy',
+  'cut': 'Cut',
+  'dialog': 'Dialog',
+  'hidePassword': 'Hide password',
+  'more': 'More',
+  'noSearchResults': 'No results',
+  'paste': 'Paste',
+  'reset': 'Reset',
+  'select': 'Select',
+  'search': 'Search',
+  'selectAll': 'Select all',
+  'showLess': 'Show less',
+  'showMore': 'Show more',
+  'showPassword': 'Show password',
+  'sort': 'Sort',
+  'submit': 'OK',
+};
+
+const Map<String, String> _ja = <String, String>{
+  'back': '戻る',
+  'cancel': 'キャンセル',
+  'clearSearch': '検索をクリア',
+  'close': '閉じる',
+  'copy': 'コピー',
+  'cut': '切り取り',
+  'dialog': 'ダイアログ',
+  'hidePassword': 'パスワードを隠す',
+  'more': 'もっと見る',
+  'noSearchResults': '検索結果がありません',
+  'paste': '貼り付け',
+  'reset': 'リセット',
+  'select': '選択',
+  'search': '検索',
+  'selectAll': 'すべて選択',
+  'showLess': '閉じる',
+  'showMore': '展開',
+  'showPassword': 'パスワードを表示',
+  'sort': '並べ替え',
+  'submit': 'OK',
+};
 
 /// PrismApp 自己会建 Theme / MeasureScope / BannerHost，但**不**建 ViewScope
 /// （`packages/prism_ui/lib/view_scope.dart:25` 缺了会 assert 崩）。
@@ -117,7 +226,7 @@ class _JmUiLocalizationsDelegate
 
   @override
   Future<UiLocalizations> load(Locale locale) =>
-      SynchronousFuture<UiLocalizations>(JmUiLocalizations());
+      SynchronousFuture<UiLocalizations>(JmUiLocalizations.forLocale(locale));
 
   @override
   bool shouldReload(_JmUiLocalizationsDelegate old) => false;

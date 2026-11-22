@@ -2,6 +2,8 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart';
+
+import '../l10n/l10n.dart';
 import 'package:provider/provider.dart';
 
 import '../data/models.dart';
@@ -55,7 +57,7 @@ class _CommentSectionState extends State<CommentSection> {
   /// 打开写评论面板。未登录直接给出登录引导。
   Future<void> _openComposer() async {
     if (!context.read<AppState>().loggedIn) {
-      BannerHost.maybeOf(context)?.show('请先在底栏「登录」页登录');
+      BannerHost.maybeOf(context)?.show(context.l10n.loginFirst);
       return;
     }
     setState(() => _composerOpen = true);
@@ -131,10 +133,10 @@ class _CommentSectionState extends State<CommentSection> {
                     _reload();
                   },
                 )
-              : const SizedBox(width: double.infinity),
+              : SizedBox(width: double.infinity),
         ),
         SectionHeader(
-          title: '评论',
+          title: context.l10n.commentTitle,
           action: Row(
             mainAxisSize: MainAxisSize.min,
             spacing: 8,
@@ -143,7 +145,7 @@ class _CommentSectionState extends State<CommentSection> {
               TextButton.icon(
                 onPressed: _openComposer,
                 icon: const GlyphIcon(AppGlyphs.compose, size: 16),
-                label: const Text('写评论'),
+                label: Text(context.l10n.commentWrite),
               ),
             ],
           ),
@@ -169,7 +171,7 @@ class _CommentSectionState extends State<CommentSection> {
                         ),
                   ),
                 ),
-                TextButton(onPressed: _loadMore, child: const Text('重试')),
+                TextButton(onPressed: _loadMore, child: Text(context.l10n.retry)),
               ],
             ),
           )
@@ -177,7 +179,7 @@ class _CommentSectionState extends State<CommentSection> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
             child: Text(
-              '还没有评论',
+              context.l10n.commentEmpty,
               style: AppTextStyle.footnote.of(context).copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
@@ -213,13 +215,13 @@ class _CommentSectionState extends State<CommentSection> {
                     child: TextButton(
                       onPressed: _loading ? null : _loadMore,
                       child: _loading
-                          ? const ActivityIndicator(size: 18)
-                          : Text('查看更多评论（${_items.length}/$_total）'),
+                          ? ActivityIndicator(size: 18)
+                          : Text(context.l10n.commentMore(_items.length, _total)),
                     ),
                   )
                 : Center(
                     child: Text(
-                      '没有更多评论了',
+                      context.l10n.commentNoMore,
                       style: AppTextStyle.caption1.of(context).copyWith(
                             color: scheme.onSurfaceVariant,
                           ),
@@ -347,18 +349,18 @@ class _CommentComposerState extends State<_CommentComposer> {
                     null,
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
-                  hintText: _spoiler ? '剧透内容会被折叠，需点击才显示' : '说点什么吧…',
+                  hintText: _spoiler ? context.l10n.commentSpoilerNote : context.l10n.commentHint,
                 ),
                 style: AppTextStyle.subheadline.of(context),
               ),
             ),
-            const SizedBox(height: 8),
+            SizedBox(height: 8),
             // 第一行：剧透开关 + 自绘的 0/200 计数。
             Row(
               children: <Widget>[
                 // 剧透开关：用可选择的 chip，点击区域比开关大、语义更直白。
                 Chip(
-                  label: '剧透',
+                  label: context.l10n.commentSpoiler,
                   selected: _spoiler,
                   onPressed:
                       _sending ? null : () => setState(() => _spoiler = !_spoiler),
@@ -385,14 +387,14 @@ class _CommentComposerState extends State<_CommentComposer> {
               children: <Widget>[
                 TextButton(
                   onPressed: _sending ? null : widget.onCancel,
-                  child: const Text('取消'),
+                  child: Text(context.l10n.cancel),
                 ),
                 const SizedBox(width: 4),
                 FilledButton(
                   onPressed: canSend ? _send : null,
                   child: _sending
                       ? const ActivityIndicator(size: 16)
-                      : const Text('发表'),
+                      : Text(context.l10n.commentPost),
                 ),
               ],
             ),
@@ -541,10 +543,10 @@ class _CommentTileState extends State<_CommentTile> {
             size: 16,
             color: scheme.onSurfaceVariant,
           ),
-          const SizedBox(width: 6),
+          SizedBox(width: 6),
           Expanded(
             child: Text(
-              '包含剧透，点击查看',
+              context.l10n.commentSpoilerBody,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: AppTextStyle.footnote.of(context).copyWith(

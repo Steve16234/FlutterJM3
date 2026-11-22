@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
@@ -6,13 +7,16 @@ import 'package:prism_ui/prism_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../core/image_loader.dart';
+import '../core/reader_cache_idle.dart';
+import '../core/reading_progress_store.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
 import '../theme/prism_theme.dart';
 import '../ui/icons/icons.dart';
 import '../ui/glass_capsule.dart';
+import '../ui/reader_progress_sheet.dart';
 import '../ui/states.dart';
-import '../ui/top_bar.dart' show GlassIconButton;
+import '../l10n/l10n.dart';
 
 /// 阅读器：纵向滚动，逐页展示（带三层缓存的）乱序还原图。
 ///
@@ -35,10 +39,6 @@ class ReaderScreen extends StatefulWidget {
   State<ReaderScreen> createState() => _ReaderScreenState();
 }
 
-/// 列表底部留白。**不要改这个值**：页码估算读的是 `maxScrollExtent`，
-/// 留白变了「当前页」就会整体漂移（§5 R2）。
-const double _listBottomPadding = 40;
-
 /// bars 收起时滑出屏幕的距离，必须大于 bar 自身高度（含安全区与胶囊外边距）。
 const double _topBarSlideOut = 140;
 const double _bottomBarSlideOut = 120;
@@ -51,7 +51,8 @@ const Curve _barsCurve = Curves.easeOutCubic;
 const Duration _imageFadeDuration = Duration(milliseconds: 220);
 const Duration _progressDuration = Duration(milliseconds: 220);
 
-class _ReaderScreenState extends State<ReaderScreen> {
+class _ReaderScreenState extends State<ReaderScreen>
+    with WidgetsBindingObserver {
   /// 全局共享的加载器与缓存池，退出阅读器后依然保留缓存。
   PageImageLoader get _loader => PageImageLoader.shared;
 
@@ -65,10 +66,25 @@ class _ReaderScreenState extends State<ReaderScreen> {
   /// 当前阅读到第几页（1 基）。
   int _currentPage = 1;
 
+  /// 是否已完成首次定位到上次阅读进度（等数据 + controller 就绪后再跳）。
+  bool _restoredProgress = false;
+
+  /// 进度条拖动预览用的缩略图。
+  ///
+  /// 只留最近 [_thumbCacheLimit] 张（一页 RGBA 很大），超出的立刻把引用还给
+  /// `PageImageLoader`，不然拖一遍进度条就把整本都钉在内存里。
+  final Map<int, ui.Image> _thumbs = <int, ui.Image>{};
+  final Map<int, String> _thumbUrls = <int, String>{};
+  final List<int> _thumbOrder = <int>[];
+  static const int _thumbCacheLimit = 6;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    ReaderCacheIdle.enter();
     _controller.addListener(_onScroll);
+    unawaited(_restoreProgress());
 
     // 有缓存就先出图，再后台刷新，避免每次都转圈。
     final cached = context.read<AppState>().chapters.cached(widget.albumId);
@@ -80,25 +96,92 @@ class _ReaderScreenState extends State<ReaderScreen> {
     unawaited(_load());
   }
 
+  /// 读出上次读到的页，数据加载完成后跳过去。
+  Future<void> _restoreProgress() async {
+    final saved = await ReadingProgressStore.get(
+      ReadingProgressStore.onlineKey(widget.albumId),
+    );
+    if (!mounted || saved == null) return;
+    _restoredPage = saved;
+    // 存档读取可能晚于数据加载，这里再试一次。
+    _tryRestorePosition();
+  }
+
+  int? _restoredPage;
+
+  /// 数据/布局就绪后把滚动位置恢复到上次阅读页。
+  void _tryRestorePosition() {
+    if (_restoredProgress || _restoredPage == null || !_controller.hasClients) {
+      return;
+    }
+    final total = _data?.pages.length ?? 0;
+    if (total < 1) return;
+    final pageExtent = _controller.position.viewportDimension;
+    if (pageExtent <= 0) return;
+    final target = _restoredPage!.clamp(1, total);
+    _currentPage = target;
+    _controller.jumpTo(
+      ((target - 1) * pageExtent).clamp(0.0, _controller.position.maxScrollExtent),
+    );
+    _restoredProgress = true;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 首帧布局完成后视口高度才有值，这里再试一次恢复进度。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _tryRestorePosition();
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) {
+      ReaderCacheIdle.paused();
+    } else if (state == AppLifecycleState.resumed) {
+      ReaderCacheIdle.resumed();
+    }
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    ReaderCacheIdle.leave();
+    unawaited(
+      ReadingProgressStore.set(
+        ReadingProgressStore.onlineKey(widget.albumId),
+        _currentPage,
+      ),
+    );
     _controller.removeListener(_onScroll);
     _controller.dispose();
-    // 共享的 loader / 缓存池不在这里释放。
+    // 缩略图是本页借的引用，退出时逐张归还；共享的 loader / 缓存池不在这里释放。
+    for (final url in _thumbUrls.values) {
+      _loader.release(url);
+    }
+    _thumbUrls.clear();
+    _thumbs.clear();
+    _thumbOrder.clear();
     super.dispose();
   }
 
   void _onScroll() {
     if (!_controller.hasClients) return;
-    final itemExtent = _controller.position.maxScrollExtent;
-    if (itemExtent <= 0) return;
-    final progress = _controller.offset / itemExtent;
     final total = _data?.pages.length ?? 1;
-    final page = (progress * total).floor() + 1;
+    final pageExtent = _controller.position.viewportDimension;
+    if (pageExtent <= 0) return;
+    final page = (_controller.offset / pageExtent).round() + 1;
     final clamped = page.clamp(1, total);
     if (clamped != _currentPage) {
       setState(() => _currentPage = clamped);
       _prefetchAround(clamped);
+      unawaited(
+        ReadingProgressStore.set(
+          ReadingProgressStore.onlineKey(widget.albumId),
+          clamped,
+        ),
+      );
     }
   }
 
@@ -136,6 +219,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
         _error = null;
       });
       _prefetchAround(_currentPage);
+      _tryRestorePosition();
 
       // 登录后把这一章记进“浏览历史”（`watch_list`），失败不影响阅读。
       if (app.loggedIn) {
@@ -199,9 +283,17 @@ class _ReaderScreenState extends State<ReaderScreen> {
                       bottom: _showBars ? 0 : -_bottomBarSlideOut,
                       left: 0,
                       right: 0,
-                      child: _BottomBar(
+                      child: ReaderProgressSheet(
                         currentPage: _currentPage,
                         total: _data?.pages.length ?? 0,
+                        height: _barHeight,
+                        bottomMargin: EdgeInsets.only(
+                          left: 16,
+                          right: 16,
+                          bottom: MediaQuery.paddingOf(context).bottom + 8,
+                        ),
+                        onJump: _jumpToPage,
+                        thumbnailOf: _thumbnailOf,
                       ),
                     ),
                   ],
@@ -214,43 +306,88 @@ class _ReaderScreenState extends State<ReaderScreen> {
     );
   }
 
+  /// 进度条拖动时的小窗口预览：取第 [page] 页（1 基）的缩略图。
+  ///
+  /// 复用阅读页同一条加载管线（三层缓存 / 乱序还原 / 并发合并），拖到已经
+  /// 看过的页几乎零成本；只保留最近几张，超出的立刻把引用还回去。
+  Future<ui.Image?> _thumbnailOf(int page) async {
+    final data = _data;
+    if (data == null || page < 1 || page > data.pages.length) return null;
+    final cached = _thumbs[page];
+    if (cached != null) return cached;
+    final url = data.pages[page - 1].url;
+    try {
+      final image = await _loader.load(
+        url: url,
+        aid: int.tryParse(data.id) ?? 0,
+        scrambleId: data.scrambleId,
+      );
+      _thumbs[page] = image;
+      _thumbUrls[page] = url;
+      _thumbOrder.add(page);
+      while (_thumbOrder.length > _thumbCacheLimit) {
+        final old = _thumbOrder.removeAt(0);
+        _thumbs.remove(old);
+        final oldUrl = _thumbUrls.remove(old);
+        if (oldUrl != null) _loader.release(oldUrl);
+      }
+      return image;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 跳到指定页（1 基）：页码是按滚动比例估算的，反推 offset 即可。
+  void _jumpToPage(int page) {
+    if (!_controller.hasClients) return;
+    final total = _data?.pages.length ?? 0;
+    if (total < 1) return;
+    final target = page.clamp(1, total);
+    final pageExtent = _controller.position.viewportDimension;
+    final offset = (target - 1) * pageExtent;
+    _controller.animateTo(
+      offset.clamp(0.0, _controller.position.maxScrollExtent),
+      duration: _progressDuration,
+      curve: Curves.easeOut,
+    );
+  }
+
   Widget _buildContent() {
     if (_loading && _data == null) {
-      return const JmLoading(label: '正在加载章节…');
+      return JmLoading(label: context.l10n.readerLoadingChapter);
     }
     if (_error != null) {
       return JmError(message: _error!, onRetry: () => _load(force: true));
     }
     final data = _data!;
     if (data.pages.isEmpty) {
-      return const JmEmpty(message: '该章节没有可显示的页面');
+      return JmEmpty(message: context.l10n.readerNoPages);
     }
 
-    // 结构保持「纯纵向 ListView + 同一条 padding」：`_onScroll` 的比例估算
-    // 依赖它，换 PageView / 加 header 都会让页码与预取窗口漂移。
-    return ListView.builder(
-      controller: _controller,
-      padding: const EdgeInsets.only(bottom: _listBottomPadding),
-      itemCount: data.pages.length,
-      itemBuilder: (context, index) {
-        final page = data.pages[index];
-        return _ReaderPage(
-          key: ValueKey<String>(page.url),
-          loader: _loader,
-          url: page.url,
-          aid: int.tryParse(data.id) ?? 0,
-          scrambleId: data.scrambleId,
-          pageNumber: page.page,
-        );
-      },
+    // 固定每页高度 = 一屏。这样 page N 的顶部永远在 (N-1)*viewport，
+    // 页码换算与跳转都是精确、稳定的，不再受图片加载导致的高度变化影响。
+    return LayoutBuilder(
+      builder: (context, constraints) => ListView.builder(
+        controller: _controller,
+        itemExtent: constraints.maxHeight,
+        itemCount: data.pages.length,
+        itemBuilder: (context, index) {
+          final page = data.pages[index];
+          return _ReaderPage(
+            key: ValueKey<String>(page.url),
+            loader: _loader,
+            url: page.url,
+            aid: int.tryParse(data.id) ?? 0,
+            scrambleId: data.scrambleId,
+            pageNumber: page.page,
+          );
+        },
+      ),
     );
   }
 }
 
-/// 顶部悬浮胶囊：返回 + 章节标题。
-///
-/// 不再是一条横贯屏幕的大玻璃板：胶囊四周留白、完全圆角、带投影浮在画面之上，
-/// 液态玻璃开启时是玻璃胶囊，关闭时是实底浮层；返回按钮统一用 [GlassIconButton]。
+/// 顶部悬浮控件：返回圆钮 + 标题胶囊，各自独立但不再隔很远。
 class _TopBar extends StatelessWidget {
   const _TopBar({required this.title, required this.onBack});
 
@@ -260,68 +397,64 @@ class _TopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final topInset = MediaQuery.paddingOf(context).top;
-    return GlassCapsule(
+    final scheme = context.colorScheme;
+
+    // 返回按钮：独立玻璃圆钮，贴屏幕左侧。
+    final backButton = GlassCapsule(
       height: _barHeight,
-      margin: EdgeInsets.only(top: topInset + 8, left: 16, right: 16),
-      child: Row(
-        children: <Widget>[
-          const SizedBox(width: 6),
-          GlassIconButton(
-            glyph: AppGlyphs.arrowBack,
-            tooltip: '返回',
-            onPressed: onBack,
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppTextStyle.headline.of(context),
-            ),
-          ),
-          const SizedBox(width: 16),
-        ],
+      child: SizedBox(
+        width: _barHeight,
+        child: IconButton(
+          tooltip: context.l10n.readerBack,
+          onPressed: onBack,
+          padding: EdgeInsets.zero,
+          icon: GlyphIcon(AppGlyphs.arrowBack, color: scheme.onSurface),
+        ),
       ),
     );
-  }
-}
 
-/// 底部悬浮胶囊：页码 + 进度。
-class _BottomBar extends StatelessWidget {
-  const _BottomBar({required this.currentPage, required this.total});
-
-  final int currentPage;
-  final int total;
-
-  @override
-  Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.paddingOf(context).bottom;
-    final progress = total == 0 ? 0.0 : currentPage / total;
-
-    return GlassCapsule(
-      height: _barHeight,
-      margin: EdgeInsets.only(left: 16, right: 16, bottom: bottomInset + 8),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        child: Row(
-          children: <Widget>[
-            Text(
-              '$currentPage / $total',
-              style: AppTextStyle.footnote.of(context).toTabular,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: TweenAnimationBuilder<double>(
-                tween: Tween<double>(begin: 0, end: progress),
-                duration: _progressDuration,
-                curve: Curves.easeOut,
-                builder: (context, value, _) =>
-                    LinearProgressIndicator(value: value),
+    // 标题胶囊：紧跟返回圆钮，留 20dp 明确间距；不再居中到屏幕中央。
+    final titleBar = ConstrainedBox(
+      constraints: BoxConstraints(
+        minWidth: 0,
+        maxWidth: math.min(
+          280,
+          MediaQuery.sizeOf(context).width - (16 + _barHeight + 20 + 16),
+        ),
+      ),
+      child: IntrinsicWidth(
+        child: GlassCapsule(
+          height: _barHeight,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Align(
+              alignment: AlignmentDirectional.center,
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyle.headline.of(context),
               ),
             ),
-          ],
+          ),
         ),
+      ),
+    );
+
+    return Padding(
+      padding: EdgeInsets.only(top: topInset + 8, left: 16, right: 16),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: <Widget>[
+          backButton,
+          const SizedBox(width: 20),
+          Flexible(
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: titleBar,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -344,7 +477,7 @@ class _ReaderPage extends StatefulWidget {
   final int scrambleId;
   final int pageNumber;
 
-  @override
+  @override  @override
   State<_ReaderPage> createState() => _ReaderPageState();
 }
 
@@ -415,17 +548,17 @@ class _ReaderPageState extends State<_ReaderPage> {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: <Widget>[
-                const GlyphIcon(AppGlyphs.warning),
-                const SizedBox(height: 8),
+                GlyphIcon(AppGlyphs.warning),
+                SizedBox(height: 8),
                 Text(
-                  '第 ${widget.pageNumber} 页加载失败',
+                  context.l10n.readerPageFailed(widget.pageNumber),
                   style: AppTextStyle.footnote.of(context),
                 ),
                 const SizedBox(height: 4),
                 TextButton.icon(
                   onPressed: _load,
-                  icon: const GlyphIcon(AppGlyphs.refresh, size: 18),
-                  label: const Text('重试'),
+                  icon: GlyphIcon(AppGlyphs.refresh, size: 18),
+                  label: Text(context.l10n.retry),
                   style: ButtonStyle.from(
                     foregroundColor: scheme.onErrorContainer,
                     iconSize: 18,
@@ -439,20 +572,20 @@ class _ReaderPageState extends State<_ReaderPage> {
     }
 
     if (image == null) {
-      // 占位高度与旧实现一致（320），避免图片到达时整页跳动。
-      return const SizedBox(
-        height: 320,
-        child: Center(child: ActivityIndicator(size: 24)),
-      );
+      return const Center(child: ActivityIndicator(size: 24));
     }
 
-    return AnimatedSwitcher(
-      duration: _imageFadeDuration,
-      child: RawImage(
-        key: ValueKey<String>(widget.url),
-        image: image,
-        fit: BoxFit.fitWidth,
-        filterQuality: FilterQuality.medium,
+    // itemExtent 给每个 page 一屏的固定高度：图片用 BoxFit.contain 完整放进
+    // 这一屏（宽图留上下黑边、长图留左右黑边），页码/跳转才能精确对应。
+    return Center(
+      child: AnimatedSwitcher(
+        duration: _imageFadeDuration,
+        child: RawImage(
+          key: ValueKey<String>(widget.url),
+          image: image,
+          fit: BoxFit.contain,
+          filterQuality: FilterQuality.medium,
+        ),
       ),
     );
   }

@@ -1,14 +1,17 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../core/image_loader.dart';
+import '../core/download_service.dart';
 import '../data/models.dart';
+import '../l10n/l10n.dart';
 import '../state/app_state.dart';
-import '../ui/glass_capsule.dart';
 import '../ui/icons/icons.dart';
 import '../ui/page.dart';
 import '../ui/section.dart';
@@ -18,6 +21,8 @@ import '../core/format.dart' show compactNumber;
 import '../widgets/comment_section.dart';
 import '../widgets/openable_album.dart';
 import 'reader_screen.dart';
+import 'search_result_screen.dart';
+import '../widgets/chapter_download_sheet.dart';
 
 /// 漫画详情页。
 ///
@@ -64,7 +69,7 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
   /// 收藏 / 关注需要登录。
   bool _requireLogin() {
     if (context.read<AppState>().loggedIn) return true;
-    BannerHost.maybeOf(context)?.show('请先在底栏「登录」页登录');
+    BannerHost.maybeOf(context)?.show(context.l10n.loginFirst);
     return false;
   }
 
@@ -79,7 +84,7 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
         _favorited = true;
         _actionBusy = false;
       });
-      banners?.show('已加入收藏', level: BannerLevel.success);
+      banners?.show(context.l10n.favoriteAdded, level: BannerLevel.success);
     } catch (e) {
       if (!mounted) return;
       setState(() => _actionBusy = false);
@@ -99,7 +104,7 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
         _actionBusy = false;
       });
       banners?.show(
-        _tracked ? '已关注' : '已取消关注',
+        _tracked ? context.l10n.trackAdded : context.l10n.trackRemoved,
         level: BannerLevel.success,
       );
     } catch (e) {
@@ -148,7 +153,7 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
       future: _future,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return _statusFrame(const JmLoading(label: '正在加载作品…'));
+          return _statusFrame(JmLoading(label: context.l10n.loadAlbum));
         }
         if (snapshot.hasError) {
           return _statusFrame(
@@ -171,71 +176,108 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
   Widget _statusFrame(Widget body) => JmPage(title: null, body: body);
 
   Widget _body(AlbumDetail album, String imgHost) {
-    debugPrint(
-      'BODY_IMGHOST=$imgHost settings=${context.read<AppState>().client.settings}',
-    );
+    final wide = !context.isMobileView;
     final screenWidth = MediaQuery.sizeOf(context).width;
-    // 封面是 3:4 竖图，预览区高度按宽度算出，避免被 BoxFit.cover 裁掉上下。
-    final coverHeight = screenWidth * 4 / 3;
-    final topInset = MediaQuery.paddingOf(context).top;
-    final canPop = Navigator.maybeOf(context)?.canPop() ?? false;
+    // 封面不再铺满整屏：手机是一张居中的竖卡（约屏宽 56%），平板是左栏一张
+    // 固定宽的竖卡。原来「宽 × 4/3」的算法在平板上会顶出一整屏高的大图，
+    // 把标题和「观看漫画」全挤到屏幕外面去。
+    final coverWidth = wide
+        ? math.min(320.0, screenWidth * 0.3)
+        : math.min(280.0, screenWidth * 0.56);
+    final cover = _coverCard(album, imgHost, coverWidth);
+    final gutter = wide ? 32.0 : 16.0;
 
-    return PrismScaffold(
-      // bar 由折叠头自己画（prism 没有 SliverAppBar）；这里给一条 0 高度的占位
-      // bar，只为拿到 PrismScaffold 的页面底色、键盘让位与 body 的 MediaQuery。
-      bar: const _HeaderBarSlot(),
+    return JmPage(
+      // 和其它页面一样：一条悬浮 bar，内容从它背后滚过时用渐变淡出，
+      // 不再用 SliverPersistentHeader 做折叠/视差。title=null 让封面自己占头部。
+      title: null,
+      showBack: true,
+      actions: <JmBarAction>[
+        JmBarAction(
+          glyph: AppGlyphs.download,
+          label: context.l10n.settingsDownload,
+          tooltip: context.l10n.settingsDownload,
+          onPressed: () => _openDownload(album),
+        ),
+        JmBarAction(
+          glyph: AppGlyphs.bookmarks,
+          label: _favorited
+              ? context.l10n.detailFavorited
+              : context.l10n.detailFavorite,
+          tooltip: _favorited
+              ? context.l10n.detailFavorited
+              : context.l10n.detailFavorite,
+          onPressed: () => _favorite(album.id),
+        ),
+        JmBarAction(
+          glyph: AppGlyphs.add,
+          label: _tracked
+              ? context.l10n.detailTracked
+              : context.l10n.detailTrack,
+          tooltip: _tracked
+              ? context.l10n.detailTracked
+              : context.l10n.detailTrack,
+          onPressed: () => _track(album.id),
+        ),
+      ],
       body: CustomScrollView(
         slivers: <Widget>[
-          // ① 封面视差折叠头（含返回 / 收藏 / 关注）。
-          SliverPersistentHeader(
-            pinned: true,
-            delegate: _CoverHeader(
-              coverUrl: '$imgHost/media/albums/${album.id}.jpg',
-              coverHeight: coverHeight,
-              topInset: topInset,
-              favorited: _favorited,
-              tracked: _tracked,
-              canPop: canPop,
-              onBack: () => Navigator.maybePop(context),
-              onFavorite: () => _favorite(album.id),
-              onTrack: () => _track(album.id),
-            ),
-          ),
-          // ② 观看漫画：紧跟在预览图下方、标题上方。
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-              child: _WatchButton(
-                key: _watchKey,
-                pageCount: album.totalPhotos,
-                onWatch: () => _read(album),
+          // ① 头图区：平板是「封面 + 信息」两栏，手机是「居中封面 + 信息」。
+          if (wide)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  gutter,
+                  context.appBarInset + 20,
+                  gutter,
+                  8,
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    cover,
+                    const SizedBox(width: 28),
+                    Expanded(child: _info(album, wide: true)),
+                  ],
+                ),
+              ),
+            )
+          else ...<Widget>[
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  gutter,
+                  context.appBarInset + 12,
+                  gutter,
+                  0,
+                ),
+                child: Center(child: cover),
               ),
             ),
-          ),
-          // ③ 标题 / 作者 / 四个统计 / 简介。
-          SliverToBoxAdapter(child: _header(album)),
-          // ④⑤⑥ 标签 / 作品 / 角色。
+            SliverToBoxAdapter(child: _info(album, wide: false)),
+          ],
+          // ② 标签 / 作品 / 角色：两栏下方，整行铺开。
           if (album.tags.isNotEmpty)
-            SliverToBoxAdapter(child: _tags('标签', album.tags)),
+            SliverToBoxAdapter(child: _tags(context.l10n.sectionTags, album.tags)),
           if (album.works.isNotEmpty)
-            SliverToBoxAdapter(child: _tags('作品', album.works)),
+            SliverToBoxAdapter(child: _tags(context.l10n.sectionWorks, album.works)),
           if (album.actors.isNotEmpty)
-            SliverToBoxAdapter(child: _tags('角色', album.actors)),
-          // ⑦ 系列。
+            SliverToBoxAdapter(child: _tags(context.l10n.sectionActors, album.actors)),
+          // ③ 系列。
           if (album.series.isNotEmpty) ...<Widget>[
-            const SliverToBoxAdapter(child: SectionHeader(title: '系列')),
+            SliverToBoxAdapter(child: SectionHeader(title: context.l10n.sectionSeries)),
             SliverToBoxAdapter(child: _horizontal(album.series, imgHost)),
           ],
-          // ⑧ 评论区：拉 forum 接口分页加载，剧透内容默认折叠。
+          // ④ 评论区：拉 forum 接口分页加载，剧透内容默认折叠。
           SliverToBoxAdapter(
             child: CommentSection(
               albumId: album.id,
               totalHint: album.commentTotal,
             ),
           ),
-          // ⑨ 相关推荐放在评论区下面。
+          // ⑤ 相关推荐放在评论区下面。
           if (album.related.isNotEmpty) ...<Widget>[
-            const SliverToBoxAdapter(child: SectionHeader(title: '相关推荐')),
+            SliverToBoxAdapter(child: SectionHeader(title: context.l10n.sectionRelated)),
             SliverPadding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               sliver: SliverGrid(
@@ -255,18 +297,55 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
               ),
             ),
           ],
-          // ⑩ 尾部留白。
+          // ⑥ 尾部留白。
           const SliverToBoxAdapter(child: SizedBox(height: 24)),
         ],
       ),
     );
   }
 
-  Widget _header(AlbumDetail album) {
+  /// 封面卡：3:4 竖图 + 圆角 + 一点投影，浮在页面底色上。
+  ///
+  /// 不再铺满整列：手机居中一张竖卡，平板左栏一张固定宽的卡。图片本体还是
+  /// 走 [_Cover] 的既有加载管线（缓存 / 引用计数 / 失败占位）。
+  Widget _coverCard(AlbumDetail album, String imgHost, double width) {
+    final radius = AppRadius.all(AppCorner.xxl);
+    return SizedBox(
+      width: width,
+      // 3:4 竖图（封面原图就是这个比例），所以 cover 裁切不会切掉主体。
+      child: AspectRatio(
+        aspectRatio: 3 / 4,
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            shape: AppShape.xxl,
+            shadows: const <BoxShadow>[
+              BoxShadow(
+                color: Color(0x1F000000),
+                blurRadius: 24,
+                offset: Offset(0, 10),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: radius,
+            child: _Cover(url: '$imgHost/media/albums/${album.id}.jpg'),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 标题 / 漫画号 / 作者 / 四个统计 / 观看按钮 / 简介。
+  ///
+  /// [wide] 为 true 时是平板右栏（自身不留外 padding，左对齐）；
+  /// 为 false 时是手机正文（16dp 左右内边距）。
+  Widget _info(AlbumDetail album, {required bool wide}) {
     final scheme = context.colorScheme;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
+      padding: wide
+          ? const EdgeInsets.only(top: 4, bottom: 8)
+          : const EdgeInsets.fromLTRB(16, 20, 16, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -275,6 +354,38 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
             style: AppTextStyle.title2.of(context, emphasized: true),
           ),
           const SizedBox(height: 10),
+          // 漫画号：点一下复制到剪贴板。
+          if (album.id.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: GestureDetector(
+                onTap: () => _copyId(album.id),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    GlyphIcon(
+                      AppGlyphs.copy,
+                      size: 16,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                    SizedBox(width: 4),
+                    Text(
+                      context.l10n.albumIdLabel(album.id),
+                      style: AppTextStyle.subheadline.of(context).copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                    ),
+                    SizedBox(width: 4),
+                    Text(
+                      context.l10n.copy,
+                      style: AppTextStyle.footnote.of(context).copyWith(
+                            color: scheme.primary,
+                          ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           if (album.authors.isNotEmpty)
             Row(
               children: <Widget>[
@@ -304,25 +415,40 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
               _Stat(
                 glyph: AppGlyphs.eye,
                 value: compactNumber(album.totalViews),
-                label: '浏览',
+                label: context.l10n.statViews,
               ),
               _Stat(
                 glyph: AppGlyphs.heart,
                 value: compactNumber(album.likes),
-                label: '喜欢',
+                label: context.l10n.statLikes,
               ),
               _Stat(
                 glyph: AppGlyphs.photos,
                 value: '${album.totalPhotos}',
-                label: '页数',
+                label: context.l10n.statPages,
               ),
               _Stat(
                 glyph: AppGlyphs.comment,
                 value: '${album.commentTotal}',
-                label: '评论',
+                label: context.l10n.statComments,
               ),
             ],
           ),
+          const SizedBox(height: 18),
+          // 观看漫画：手机居中、宽度按内容；平板靠左、跟信息栏同一个起点。
+          wide
+              ? _WatchButton(
+                  key: _watchKey,
+                  pageCount: album.totalPhotos,
+                  onWatch: () => _read(album),
+                )
+              : Center(
+                  child: _WatchButton(
+                    key: _watchKey,
+                    pageCount: album.totalPhotos,
+                    onWatch: () => _read(album),
+                  ),
+                ),
           if (album.description.isNotEmpty) ...<Widget>[
             const SizedBox(height: 16),
             Text(
@@ -335,7 +461,62 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
     );
   }
 
-  /// 标签 / 作品 / 角色：小标题 + 标签云（复用套件的 `TagWrap`）。
+  /// 点漫画号 → 复制到剪贴板并提示。
+  void _copyId(String id) {
+    if (id.isEmpty) return;
+    unawaited(Clipboard.setData(ClipboardData(text: id)));
+    BannerHost.maybeOf(context)?.show(
+      context.l10n.albumIdCopied(id),
+      level: BannerLevel.success,
+    );
+  }
+
+  /// 打开章节下载面板。
+  Future<void> _openDownload(AlbumDetail album) async {
+    final banners = BannerHost.maybeOf(context);
+    final strings = context.l10n;
+    try {
+      final fetched = await DownloadService.instance.fetchChapters(album.id);
+      if (!mounted) return;
+      // 单章漫画没有 series：用漫画 id 当章节 id，构造「全本」一项做全量下载。
+      // comicRead(albumId) 对单章漫画会返回整本所有页（已实测）。
+      final chapters = fetched.isEmpty
+          ? <ChapterInfo>[
+              ChapterInfo(
+                id: album.id,
+                name: album.totalPhotos > 0
+                    ? context.l10n.wholeAlbumPages(album.totalPhotos)
+                    : context.l10n.wholeAlbum,
+                sort: '1',
+              ),
+            ]
+          : fetched;
+      await showSheet<void>(
+        context: context,
+        builder: (_) => ChapterDownloadSheet(
+          albumId: album.id,
+          albumTitle: album.name,
+          chapters: chapters,
+        ),
+      );
+    } catch (e) {
+      banners?.show(strings.chaptersFailed('$e'), level: BannerLevel.error);
+    }
+  }
+
+  /// 点标签 → 直接打开该关键词的搜索结果页（不退回首页，无时序问题）。
+  void _search(String keyword) {
+    final trimmed = keyword.trim();
+    if (trimmed.isEmpty) return;
+    final app = context.read<AppState>();
+    app.addSearchHistory(trimmed);
+    BaseNavigator.push<void>(
+      context,
+      SearchResultScreen(keyword: trimmed),
+    );
+  }
+
+  /// 标签 / 作品 / 角色：小标题 + 标签云（点标签即搜索）。
   Widget _tags(String title, List<String> values) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
@@ -349,7 +530,7 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
                 ),
           ),
           const SizedBox(height: 8),
-          TagWrap(tags: values),
+          TagWrap(tags: values, onTagPressed: _search),
         ],
       ),
     );
@@ -419,262 +600,44 @@ class _WatchButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = context.colorScheme;
 
-    return SizedBox(
-      width: double.infinity,
-      child: FilledButton(
-        onPressed: onWatch,
-        style: ButtonStyle.from(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            const GlyphIcon(AppGlyphs.play, size: 22),
-            const SizedBox(width: 8),
-            Text(
-              '观看漫画',
-              style: AppTextStyle.callout.of(context, emphasized: true),
-            ),
-            if (pageCount > 0) ...<Widget>[
-              const SizedBox(width: 8),
-              DecoratedBox(
-                decoration: ShapeDecoration(
-                  color: scheme.onPrimary.withValues(alpha: 0.18),
-                  shape: AppShape.full,
-                ),
-                child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  child: Text(
-                    '$pageCount 页',
-                    style: AppTextStyle.caption2.of(
-                      context,
-                      emphasized: true,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
+    return FilledButton(
+      onPressed: onWatch,
+      style: ButtonStyle.from(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
       ),
-    );
-  }
-}
-
-/// 详情页顶部的悬浮胶囊：把 1~2 个玻璃圆钮包进一枚胶囊里。
-///
-/// 压在封面上时是玻璃胶囊（背后有封面可折射），收起后是同形状的浮动胶囊，
-/// 而不是铺满整条屏幕的玻璃板。
-class _ActionCapsule extends StatelessWidget {
-  const _ActionCapsule({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return GlassCapsule(
-      height: 56,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6),
-        child: Row(mainAxisSize: MainAxisSize.min, children: <Widget>[child]),
-      ),
-    );
-  }
-}
-
-/// 折叠头里的图标按钮（返回 / 收藏 / 关注）。
-///
-/// 玻璃面由外面的 [_ActionCapsule] 提供，这里只画图标和点击区，
-/// 否则会出现「胶囊套圆钮」的双层玻璃，看着发脏。
-class _BarAction extends StatelessWidget {
-  const _BarAction({
-    required this.glyph,
-    required this.tooltip,
-    required this.onPressed,
-    this.iconColor,
-  });
-
-  final Glyph glyph;
-  final String tooltip;
-  final VoidCallback onPressed;
-  final Color? iconColor;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = context.colorScheme;
-    return SizedBox(
-      width: 44,
-      height: 44,
-      child: IconButton(
-        tooltip: tooltip,
-        onPressed: onPressed,
-        padding: EdgeInsets.zero,
-        icon: GlyphIcon(glyph, color: iconColor ?? scheme.onSurface),
-      ),
-    );
-  }
-}
-
-/// `PrismScaffold` 的占位 bar：折叠头自己画 bar，这里只占 0 高度。
-///
-/// 需要它而不是完全不用 `PrismScaffold`，是为了页面底色、键盘弹起时的让位
-/// （写评论面板在很下面）以及 `body` 的 MediaQuery 处理。
-class _HeaderBarSlot extends StatelessWidget implements PreferredSizeWidget {
-  const _HeaderBarSlot();
-
-  @override
-  Size get preferredSize => Size.zero;
-
-  @override
-  Widget build(BuildContext context) => const SizedBox.shrink();
-}
-
-/// 封面折叠头：`SliverPersistentHeader` + 手写视差。
-///
-/// 与旧 `SliverAppBar(pinned: true) + FlexibleSpaceBar(parallax)` 的对应关系：
-/// * `maxExtent` ↔ `expandedHeight`（屏宽 × 4/3）；
-/// * `minExtent` ↔ 收起的 bar（状态栏 + 72dp）；
-/// * `shrinkOffset / 2` ↔ `CollapseMode.parallax` 的半速位移；
-/// * 顶部渐变 ↔ 旧的 `DecoratedBox(gradient)`（改成 scrim 派生色，不再是字面量）。
-class _CoverHeader extends SliverPersistentHeaderDelegate {
-  _CoverHeader({
-    required this.coverUrl,
-    required this.coverHeight,
-    required this.topInset,
-    required this.favorited,
-    required this.tracked,
-    required this.canPop,
-    required this.onBack,
-    required this.onFavorite,
-    required this.onTrack,
-  });
-
-  final String coverUrl;
-  final double coverHeight;
-  final double topInset;
-  final bool favorited;
-  final bool tracked;
-  final bool canPop;
-  final VoidCallback onBack;
-  final VoidCallback onFavorite;
-  final VoidCallback onTrack;
-
-  /// 收起后 bar 的高度，与 prism 的常规页面 bar 一致。
-  static const double _barHeight = pageToolbarHeight;
-
-  /// 顶部压暗渐变比 bar 多铺一点，收起过程中不会出现硬边。
-  static const double _scrimOverhang = 24;
-
-  @override
-  double get minExtent => topInset + _barHeight;
-
-  @override
-  double get maxExtent => math.max(coverHeight, minExtent);
-
-  @override
-  Widget build(
-    BuildContext context,
-    double shrinkOffset,
-    bool overlapsContent,
-  ) {
-    final scheme = context.colorScheme;
-    final range = maxExtent - minExtent;
-    // 0 = 封面完全展开；1 = 已经收成一条 bar。
-    final collapse = range <= 0 ? 1.0 : (shrinkOffset / range).clamp(0.0, 1.0);
-
-    return ClipRect(
-      child: Stack(
-        fit: StackFit.expand,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          // 封面：视差 = 滚动距离的一半。
-          Positioned(
-            top: -shrinkOffset / 2,
-            left: 0,
-            right: 0,
-            height: maxExtent,
-            child: _Cover(url: coverUrl),
+          GlyphIcon(AppGlyphs.play, size: 22),
+          SizedBox(width: 8),
+          Text(
+            context.l10n.detailWatch,
+            style: AppTextStyle.callout.of(context, emphasized: true),
           ),
-          // 顶部压暗，保证 bar 上的图标在浅色封面上也读得清。
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: minExtent + _scrimOverhang,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: <Color>[
-                    scheme.scrim.withValues(alpha: 0.45 * (1 - collapse)),
-                    scheme.scrim.withValues(alpha: 0),
-                  ],
+          if (pageCount > 0) ...<Widget>[
+            const SizedBox(width: 8),
+            DecoratedBox(
+              decoration: ShapeDecoration(
+                color: scheme.onPrimary.withValues(alpha: 0.18),
+                shape: AppShape.full,
+              ),
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                child: Text(
+                  context.l10n.detailPages(pageCount),
+                  style: AppTextStyle.caption2.of(
+                    context,
+                    emphasized: true,
+                  ),
                 ),
               ),
             ),
-          ),
-          // 收起后整块换成页面底色，和普通页面的 bar 一致。
-          ColoredBox(
-            color: SurfaceLevel.page
-                .colorOf(scheme)
-                .withValues(alpha: collapse),
-          ),
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: minExtent,
-            child: Padding(
-              padding: EdgeInsets.only(top: topInset + 8, left: 16, right: 16),
-              child: Row(
-                children: <Widget>[
-                  if (canPop)
-                    _ActionCapsule(
-                      child: _BarAction(
-                        glyph: AppGlyphs.arrowBack,
-                        tooltip: '返回',
-                        onPressed: onBack,
-                      ),
-                    ),
-                  const Spacer(),
-                  // 收藏 / 关注合成一枚悬浮胶囊，而不是铺满整条的玻璃板。
-                  _ActionCapsule(
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        _BarAction(
-                          glyph: AppGlyphs.heart,
-                          tooltip: favorited ? '已收藏' : '收藏',
-                          onPressed: onFavorite,
-                          iconColor: favorited ? scheme.primary : null,
-                        ),
-                        _BarAction(
-                          glyph: AppGlyphs.bookmarks,
-                          tooltip: tracked ? '已关注' : '关注',
-                          onPressed: onTrack,
-                          iconColor: tracked ? scheme.primary : null,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+          ],
         ],
       ),
     );
   }
-
-  @override
-  bool shouldRebuild(_CoverHeader oldDelegate) =>
-      oldDelegate.coverUrl != coverUrl ||
-      oldDelegate.coverHeight != coverHeight ||
-      oldDelegate.topInset != topInset ||
-      oldDelegate.favorited != favorited ||
-      oldDelegate.tracked != tracked ||
-      oldDelegate.canPop != canPop;
 }
 
 /// 折叠头里的封面：走 `PageImageLoader` 的既有管线（UA / Referer / 三层缓存 /

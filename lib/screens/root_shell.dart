@@ -3,14 +3,18 @@ import 'package:prism_ui/prism_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../state/app_state.dart';
+import '../l10n/l10n.dart';
+import '../l10n/jm_strings.dart';
 import '../ui/icons/icons.dart';
+import '../ui/vertical_dock.dart';
 import 'account_screen.dart';
 import 'home_screen.dart';
 import 'library_screen.dart';
+import 'offline_screen.dart';
 import 'settings_screen.dart';
 
-/// 主框架：手机宽度是浮动的 [NavigationDock]，桌面宽度是 [NavigationSidebar]，
-/// 四个页面各自保留自己的状态。
+/// 主框架：手机宽度是浮动的 [NavigationDock]，平板 / 桌面宽度是悬浮的竖玻璃
+/// 胶囊 [_GlassRail]，四个页面各自保留自己的状态。
 ///
 /// 表现层从 `M3ENavigationBar`（Material 3 Expressive）换成了 prism_ui，但
 /// **懒构建**与**状态保活**的语义原样保留（见 [_built]）：这只换了导航的壳，
@@ -25,15 +29,10 @@ class RootShell extends StatefulWidget {
 class _RootShellState extends State<RootShell> {
   int _index = 0;
 
-  /// 桌面侧栏是否展开：`NavigationSidebar.onToggle` 就地展开/收起它。
-  ///
-  /// 只在会话内保存（FlClash 把这一位存在设置里）。RootShell 现在没有合适的
-  /// 持久化落点，等设置页接管侧栏偏好时再搬过去；不影响页签切换的任何行为。
-  bool _sidebarExpanded = true;
-
   static const List<Widget> _pages = <Widget>[
     HomeScreen(),
     LibraryScreen(),
+    OfflineScreen(),
     AccountScreen(),
     SettingsScreen(),
   ];
@@ -42,7 +41,7 @@ class _RootShellState extends State<RootShell> {
   ///
   /// IndexedStack 会把所有 children 一次性 build：那样进主框架那一帧要同时
   /// 发起首页的 3 个请求、书库请求，以及设置页的缓存目录扫描，push 转场直接掉帧。
-  final List<bool> _built = <bool>[true, false, false, false];
+  final List<bool> _built = <bool>[true, false, false, false, false];
 
   void _select(int index) {
     if (index == _index) return;
@@ -55,22 +54,24 @@ class _RootShellState extends State<RootShell> {
   /// 四个页签的图标与文案；第三页随登录态在「登录 / 我的」之间切换。
   ///
   /// 图标一律取 [AppGlyphs] 里的 glyph：prism_ui 没有图标字体，`Icons.*` 全部作废。
-  List<({Glyph glyph, String label})> _tabs(bool loggedIn) {
+  /// 文案来自 [JmStrings]，跟着界面语言走。
+  List<({Glyph glyph, String label})> _tabs(bool loggedIn, JmStrings strings) {
     return <({Glyph glyph, String label})>[
-      (glyph: AppGlyphs.dashboard, label: '发现'),
-      (glyph: AppGlyphs.bookmarks, label: '书库'),
+      (glyph: AppGlyphs.dashboard, label: strings.tabDiscover),
+      (glyph: AppGlyphs.bookmarks, label: strings.tabLibrary),
+      (glyph: AppGlyphs.download, label: strings.tabOffline),
       // 未登录时这个页签进去就是登录表单本身，所以文案用「登录」。
       loggedIn
-          ? (glyph: AppGlyphs.account, label: '我的')
-          : (glyph: AppGlyphs.login, label: '登录'),
-      (glyph: AppGlyphs.settings, label: '设置'),
+          ? (glyph: AppGlyphs.account, label: strings.tabAccount)
+          : (glyph: AppGlyphs.login, label: strings.tabLogin),
+      (glyph: AppGlyphs.settings, label: strings.tabSettings),
     ];
   }
 
   @override
   Widget build(BuildContext context) {
     final loggedIn = context.select<AppState, bool>((app) => app.loggedIn);
-    final tabs = _tabs(loggedIn);
+    final tabs = _tabs(loggedIn, context.l10n);
 
     final body = IndexedStack(
       index: _index,
@@ -129,35 +130,58 @@ class _RootShellState extends State<RootShell> {
     );
   }
 
-  /// 桌面：窗口左侧的 chrome 侧栏 + 内容区。
+  /// 平板 / 桌面：悬浮在左侧的竖玻璃胶囊 + 内容区。
+  ///
+  /// 侧栏不再贴窗口左边缘、也没有分割线，而是一枚四周留白、上下半圆、
+  /// 带投影的玻璃胶囊，浮在内容之上（与手机端 dock 同一套玻璃材质）。
+  /// 内容区整体右移给胶囊让位，其余部分在胶囊底下照常延伸。
   Widget _desktop(
     BuildContext context,
     Widget body,
     List<({Glyph glyph, String label})> tabs,
     ColorScheme scheme,
   ) {
-    return Row(
+    final topInset = MediaQuery.paddingOf(context).top;
+    final railHeight = tabs.length * _railItemHeight + _railPad * 2;
+    return Stack(
       children: <Widget>[
-        Surface(
-          // 侧栏是窗口 chrome：用 chromeSurface 和内容区（page）区分层次。
-          color: scheme.chromeSurface,
-          shape: BorderDirectional(end: Divider.createBorderSide(context)),
-          child: NavigationSidebar(
-            destinations: <SidebarDestination>[
-              for (final tab in tabs)
-                SidebarDestination(glyph: tab.glyph, label: tab.label),
-            ],
-            selectedIndex: _index,
-            expanded: _sidebarExpanded,
-            onSelected: _select,
-            // 传了 onToggle 就是「就地展开」，不传则侧栏收成一条、展开时改开浮层。
-            onToggle: _toggleSidebar,
+        // 内容区：右侧整块铺满，左边留出竖胶囊 + 留白，避免首页顶栏被盖住。
+        Positioned.fill(
+          child: Padding(
+            padding: EdgeInsetsDirectional.only(
+              start: _railLeading + _railWidth,
+            ),
+            child: body,
           ),
         ),
-        Expanded(child: body),
+        // 悬浮竖玻璃胶囊：直接用 prism dock 原版改造成的竖向版本，
+        // 果冻透镜 / 按压光晕 / 弹性拖拽全是原版代码。
+        PositionedDirectional(
+          start: _railLeading,
+          top: topInset + _railLeading,
+          child: SizedBox(
+            width: _railWidth,
+            height: railHeight,
+            child: VFloatingBar(
+              destinations: <VDockDestination>[
+                for (final tab in tabs)
+                  VDockDestination(glyph: tab.glyph, label: tab.label),
+              ],
+              selectedIndex: _index,
+              onSelected: _select,
+            ),
+          ),
+        ),
       ],
     );
   }
 
-  void _toggleSidebar() => setState(() => _sidebarExpanded = !_sidebarExpanded);
+  /// 竖胶囊距窗口左边缘的留白、胶囊宽度、每个 item 高度、内边距。
+  ///
+  /// 宽度只留给「图标 + 下面一行标签」：176 那种横向排布的宽胶囊在平板上
+  /// 太占地方，缩到 56 后图标居中、标签在下，两侧各留一点气口就够。
+  static const double _railLeading = 12;
+  static const double _railWidth = 56;
+  static const double _railItemHeight = 52;
+  static const double _railPad = 4;
 }

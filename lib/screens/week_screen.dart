@@ -10,6 +10,7 @@ import '../ui/rows.dart';
 import '../ui/section.dart';
 import '../ui/states.dart';
 import '../widgets/openable_album.dart';
+import '../l10n/l10n.dart';
 
 /// 每週必看：先选期数，再看该期榜单。
 ///
@@ -53,23 +54,25 @@ class _WeekScreenState extends State<WeekScreen> {
   @override
   Widget build(BuildContext context) {
     return JmPage(
-      title: '每週必看',
+      title: context.l10n.weekTitle,
       body: FutureBuilder<List<WeekIssue>>(
         future: _issues,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const JmLoading(label: '正在加载期数…');
+            return JmLoading(label: context.l10n.weekLoadingIssues);
           }
           if (snapshot.hasError) {
             return JmError(
               message: '${snapshot.error}',
-              onRetry: () => setState(() => _issues = _loadIssues()),
+              onRetry: () => setState(() {
+                _issues = _loadIssues();
+              }),
             );
           }
 
           final issues = snapshot.data ?? const <WeekIssue>[];
           if (issues.isEmpty) {
-            return const JmEmpty(message: '暂无榜单');
+            return JmEmpty(message: context.l10n.weekEmpty);
           }
 
           return ListView(
@@ -88,7 +91,7 @@ class _WeekScreenState extends State<WeekScreen> {
                   for (final issue in issues)
                     NavigationRow(
                       glyph: AppGlyphs.clock,
-                      title: issue.time.isEmpty ? '第 ${issue.id} 期' : issue.time,
+                      title: issue.time.isEmpty ? context.l10n.weekIssueNo(issue.id.toString()) : issue.time,
                       // 期号：旧列表把它画在左侧头像里，这里放到 chevron 左边。
                       trailing: issue.time.isEmpty
                           ? null
@@ -136,24 +139,26 @@ class _WeekDetailScreenState extends State<_WeekDetailScreen> {
 
     return JmPage(
       title: widget.issue.time.isEmpty
-          ? '第 ${widget.issue.id} 期'
+          ? context.l10n.weekIssueNo(widget.issue.id.toString())
           : widget.issue.time,
       body: FutureBuilder<PagedAlbums>(
         future: _future,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const JmLoading(label: '正在加载榜单…');
+            return JmLoading(label: context.l10n.weekLoadingList);
           }
           if (snapshot.hasError) {
             return JmError(
               message: '${snapshot.error}',
-              onRetry: () => setState(() => _future = _load()),
+              onRetry: () => setState(() {
+                _future = _load();
+              }),
             );
           }
 
           final albums = snapshot.data?.items ?? const <AlbumSummary>[];
           if (albums.isEmpty) {
-            return const JmEmpty(message: '该期暂无内容');
+            return JmEmpty(message: context.l10n.weekEmptyIssue);
           }
 
           return CustomScrollView(

@@ -1,5 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart';
+
+import '../l10n/l10n.dart';
 import 'package:provider/provider.dart';
 
 import '../core/comic_query.dart';
@@ -193,10 +195,10 @@ class _DiscoverSearchPanelState extends State<DiscoverSearchPanel> {
       children: <Widget>[
         if (history.isNotEmpty) ...<Widget>[
           SectionHeader(
-            title: '搜索历史',
+            title: context.l10n.searchHistory,
             action: TextButton(
               onPressed: app.clearSearchHistory,
-              child: const Text('清空'),
+              child: Text(context.l10n.clear),
             ),
           ),
           Padding(
@@ -217,7 +219,7 @@ class _DiscoverSearchPanelState extends State<DiscoverSearchPanel> {
           ),
         ],
         if (_hotTags.isNotEmpty) ...<Widget>[
-          const SectionHeader(title: '热门标签'),
+          SectionHeader(title: context.l10n.searchHotTags),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             // 热词只是关键词（不做作品号直达的转场起点），直接走套件的标签云。
@@ -228,9 +230,9 @@ class _DiscoverSearchPanelState extends State<DiscoverSearchPanel> {
           ),
         ],
         if (history.isEmpty && _hotTags.isEmpty)
-          const Padding(
+          Padding(
             padding: EdgeInsets.only(top: 80),
-            child: JmEmpty(message: '输入关键词开始搜索'),
+            child: JmEmpty(message: context.l10n.searchStartTyping),
           ),
       ],
     );
@@ -250,16 +252,16 @@ class _DiscoverSearchPanelState extends State<DiscoverSearchPanel> {
 
   Widget _buildResults(String imgHost) {
     if (_results.isEmpty && _loading) {
-      return const JmLoading(label: '搜索中…');
+      return JmLoading(label: context.l10n.searching);
     }
     if (_results.isEmpty && _error != null) {
       return JmError(message: _error!, onRetry: () => _search(_keyword));
     }
     if (_results.isEmpty) {
       // 搜索无结果用 prism 自带的「没有搜索结果」插图，不要手写空态。
-      return const NullStatus(
-        label: '没有找到相关结果',
-        description: '换个关键词，或直接输入 JM 号直达。',
+      return NullStatus(
+        label: context.l10n.searchNoResults,
+        description: context.l10n.searchNoResultsHint,
         illustration: Illustration.search,
       );
     }
@@ -278,9 +280,9 @@ class _DiscoverSearchPanelState extends State<DiscoverSearchPanel> {
                   style: AppTextStyle.subheadline.of(context, emphasized: true),
                 ),
               ),
-              const SizedBox(width: 8),
+              SizedBox(width: 8),
               Text(
-                '约 $_total 个结果',
+                context.l10n.searchResultsApprox(_total),
                 maxLines: 1,
                 style: AppTextStyle.caption1
                     .of(context)

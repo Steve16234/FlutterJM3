@@ -56,4 +56,9 @@ app.*.map.json
 /.gradle/
 /android/.gradle/
 /android/.kotlin/
+/android/build/
 local.properties
+
+# 临时截图与构建日志
+/*.png
+/build_log.txt

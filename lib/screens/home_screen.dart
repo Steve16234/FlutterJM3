@@ -1,15 +1,19 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../core/comic_query.dart';
 import '../data/models.dart';
+import '../l10n/l10n.dart';
 import '../state/app_state.dart';
 import '../ui/icons/icons.dart';
 import '../ui/page.dart';
+import '../ui/scroll_to_top.dart';
 import '../ui/section.dart';
 import '../ui/states.dart';
-import '../ui/top_bar.dart' show GlassIconButton;
+import '../ui/top_bar.dart' show GlassIconButton, GlassLabelButton;
 import '../widgets/album_open_transition.dart';
 import '../widgets/discover_search_bar.dart';
 import '../widgets/openable_album.dart';
@@ -46,6 +50,9 @@ class _HomeScreenState extends State<HomeScreen>
   final ValueNotifier<bool> _refreshing = ValueNotifier<bool>(false);
 
   final TextEditingController _searchInput = TextEditingController();
+
+  /// 首页推荐流的滚动控制器：驱动「返回顶部」按钮的显隐。
+  final ScrollController _feedController = ScrollController();
   bool _searchExpanded = false;
   String? _searchQuery;
   int _searchNonce = 0;
@@ -72,6 +79,7 @@ class _HomeScreenState extends State<HomeScreen>
   @override
   void dispose() {
     _searchInput.dispose();
+    _feedController.dispose();
     _refreshing.dispose();
     super.dispose();
   }
@@ -144,15 +152,19 @@ class _HomeScreenState extends State<HomeScreen>
   Future<void> _refresh() async {
     final previous = _data;
     _refreshing.value = true;
-    setState(() => _future = _load());
+    setState(() {
+      _future = _load();
+    });
     try {
       await _future;
     } catch (error) {
       if (!mounted) return;
       if (previous != null) {
-        setState(() => _future = Future<_HomeData>.value(previous));
+        setState(() {
+          _future = Future<_HomeData>.value(previous);
+        });
         BannerHost.maybeOf(context)?.show(
-          '刷新失败：$error',
+          context.l10n.refreshFailed('$error'),
           level: BannerLevel.error,
         );
       }
@@ -168,7 +180,7 @@ class _HomeScreenState extends State<HomeScreen>
     BaseNavigator.push<void>(
       context,
       PagedAlbumScreen(
-        title: '最新更新',
+        title: context.l10n.homeLatest,
         asGrid: true,
         loader: (page) async {
           final list = await context.read<AppState>().client.latest(page: page);
@@ -279,6 +291,11 @@ class _HomeScreenState extends State<HomeScreen>
                 right: 16,
                 child: _topControls(),
               ),
+              // 滚动一段距离后浮出的「返回顶部」圆钮；和顶栏控件同一套玻璃材质。
+              ScrollToTopButton(
+                controller: _feedController,
+                bottom: 16 + context.bottomInset,
+              ),
             ],
           );
         },
@@ -312,18 +329,14 @@ class _HomeScreenState extends State<HomeScreen>
                 ),
               ),
               // 圆钮紧凑跟随，间距统一 8dp（iOS 26 工具栏组内间距）。
-              const SizedBox(width: 8),
+              SizedBox(width: 8),
               GlassIconButton(
                 glyph: AppGlyphs.refresh,
-                tooltip: '刷新',
+                tooltip: context.l10n.refresh,
                 onPressed: _refresh,
               ),
               const SizedBox(width: 8),
-              GlassIconButton(
-                glyph: AppGlyphs.calendar,
-                tooltip: '每周必看',
-                onPressed: _openWeek,
-              ),
+              _WeeklyButton(onPressed: _openWeek),
             ],
           ),
         ),
@@ -352,7 +365,7 @@ class _HomeScreenState extends State<HomeScreen>
           if (snapshot.hasError) {
             return JmError(message: '${snapshot.error}', onRetry: _refresh);
           }
-          return const JmLoading(label: '正在连接线路…');
+          return JmLoading(label: context.l10n.homeConnecting);
         }
         return _content(data, app.imgHost);
       },
@@ -361,6 +374,7 @@ class _HomeScreenState extends State<HomeScreen>
 
   Widget _content(_HomeData data, String imgHost) {
     return CustomScrollView(
+      controller: _feedController,
       slivers: <Widget>[
         // 顶部留出悬浮玻璃搜索框的空间：初始时内容在玻璃下方，向上滚动时
         // 卡片会从玻璃背后滑过，prism 每帧重采样 → 实时折射（液态观感）。
@@ -372,10 +386,10 @@ class _HomeScreenState extends State<HomeScreen>
         if (data.latest.isNotEmpty) ...<Widget>[
           SliverToBoxAdapter(
             child: SectionHeader(
-              title: '最新更新',
+              title: context.l10n.homeLatest,
               action: TextButton(
                 onPressed: _openLatest,
-                child: const Text('更多'),
+                child: Text(context.l10n.more),
               ),
             ),
           ),
@@ -384,7 +398,7 @@ class _HomeScreenState extends State<HomeScreen>
         // 「每周连载」在原实现里就没有「更多」入口（`serialization` 是单页板块），
         // 这里保持原样，不新增入口。
         if (data.serialization.items.isNotEmpty) ...<Widget>[
-          const SliverToBoxAdapter(child: SectionHeader(title: '连载更新')),
+          SliverToBoxAdapter(child: SectionHeader(title: context.l10n.homeLatest)),
           _albumGrid(data.serialization.items, imgHost),
         ],
         // 底部留出浮动 dock 的高度（`context.bottomInset`，不写死数字）。
@@ -409,7 +423,7 @@ class _HomeScreenState extends State<HomeScreen>
             title: section.title,
             action: TextButton(
               onPressed: () => _openPromote(section),
-              child: const Text('更多'),
+              child: Text(context.l10n.more),
             ),
           ),
           SizedBox(
@@ -463,4 +477,56 @@ class _HomeData {
   final List<PromoteSection> sections;
   final List<AlbumSummary> latest;
   final PagedAlbums serialization;
+}
+
+/// 首页「每周必看」按钮：进页面先卷轴式展开文字，5 秒后自动卷回圆钮。
+///
+/// 卷起后仍是一枚 44dp 的日历圆钮（和右边、左边的刷新钮一样大），不会
+/// 一直占着顶栏宽度；展开的那 5 秒里搜索胶囊会让位，卷回后恢复。
+class _WeeklyButton extends StatefulWidget {
+  const _WeeklyButton({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  State<_WeeklyButton> createState() => _WeeklyButtonState();
+}
+
+class _WeeklyButtonState extends State<_WeeklyButton> {
+  static const Duration _showFor = Duration(seconds: 5);
+
+  bool _expanded = false;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    // 等首帧落地再展开：这一帧按钮还是 44dp 圆钮，宽度动画才有起点，
+    // 否则直接以展开态建出来，看不到卷轴效果。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() => _expanded = true);
+      _timer = Timer(_showFor, () {
+        if (!mounted) return;
+        setState(() => _expanded = false);
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GlassLabelButton(
+      glyph: AppGlyphs.calendar,
+      label: context.l10n.homeWeekly,
+      tooltip: context.l10n.homeWeekly,
+      onPressed: widget.onPressed,
+      expanded: _expanded,
+    );
+  }
 }

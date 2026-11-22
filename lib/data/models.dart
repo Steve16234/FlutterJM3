@@ -1,6 +1,8 @@
 /// 网关返回的数据模型。字段命名严格对齐实测报文。
 library;
 
+import '../l10n/jm_strings.dart';
+
 int _asInt(dynamic v, [int fallback = 0]) {
   if (v is int) return v;
   if (v is num) return v.toInt();
@@ -502,17 +504,21 @@ class CommentSendResult {
         // 只要没被明确拒绝，就当已经写入；否则用户会重复点击，反而触发限流。
         ok: !rejected,
         rejected: rejected,
-        message: msg.isEmpty ? (rejected ? '发表失败' : '发表成功') : msg,
+        message: msg.isEmpty
+            ? (rejected
+                ? JmStrings.current.commentPostFailed
+                : JmStrings.current.commentPostOk)
+            : msg,
       );
     }
     if (json is String && json.isNotEmpty) {
       return CommentSendResult(ok: false, rejected: true, message: json);
     }
     // 服务端回包为空或非 Map：同样不能当失败，否则会诱发重复提交。
-    return const CommentSendResult(
+    return CommentSendResult(
       ok: true,
       rejected: false,
-      message: '发表成功',
+      message: JmStrings.current.commentPostOk,
     );
   }
 }

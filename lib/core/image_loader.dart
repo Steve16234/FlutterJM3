@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:http/http.dart' as http;
+import '../l10n/jm_strings.dart';
 
 import 'image_unscramble.dart';
 import 'page_cache.dart';
@@ -50,7 +51,7 @@ class PageImageLoader {
     // 极端情况：刚放进缓存就被淘汰了（单页超出预算），直接同步再取一次。
     await _fetch(url, aid, scrambleId, force: true);
     final retry = _cache.obtainImage(url);
-    if (retry == null) throw StateError('图片缓存失败');
+    if (retry == null) throw StateError(JmStrings.current.errImageCache);
     return retry;
   }
 
@@ -118,7 +119,7 @@ class PageImageLoader {
         .timeout(const Duration(seconds: 30));
 
     if (res.statusCode != 200 || res.bodyBytes.isEmpty) {
-      throw StateError('图片加载失败 (${res.statusCode})');
+      throw StateError(JmStrings.current.errImageLoad(res.statusCode));
     }
 
     unawaited(_cache.writeBytes(url, res.bodyBytes));

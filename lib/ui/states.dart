@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+import '../l10n/l10n.dart';
+
 import 'icons/icons.dart';
 
 /// 页面/列表的三态视图：加载中、空、出错。
@@ -162,10 +164,10 @@ class JmError extends StatelessWidget {
     final body = _FillHeight(
       child: NullStatus(
         label: message,
-        description: onRetry == null ? null : '请检查网络或稍后再试。',
+        description: onRetry == null ? null : context.l10n.errorHint,
         action: onRetry == null
             ? null
-            : FilledButton(onPressed: onRetry, child: const Text('重试')),
+            : FilledButton(onPressed: onRetry, child: Text(context.l10n.retry)),
         illustration: const _ErrorIllustration(),
       ),
     );

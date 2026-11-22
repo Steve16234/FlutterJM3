@@ -4,6 +4,7 @@ import 'package:prism_ui/prism_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../data/account_models.dart';
+import '../l10n/l10n.dart';
 import '../state/app_state.dart';
 import '../ui/icons/icons.dart';
 import '../ui/page.dart';
@@ -73,7 +74,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       // 已有数据时保留旧列表，只用提示条报告失败（整页错误只留给空列表）。
       if (_items.isNotEmpty) {
         BannerHost.maybeOf(context)?.show(
-          '刷新失败：$e',
+          context.l10n.refreshFailed('$e'),
           level: BannerLevel.error,
         );
       }
@@ -99,12 +100,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 child: AppBarActionButton(
                   data: IconButtonData(
                     glyph: AppGlyphs.close,
-                    tooltip: '关闭',
+                    tooltip: context.l10n.close,
                     onPressed: () => Navigator.of(sheetContext).pop(),
                   ),
                 ),
               ),
-              title: const Text('通知详情'),
+              title: Text(context.l10n.notificationDetail),
             ),
           ),
           // sheet 的 bar 浮在 body 之上：顶部让开 sheetAppBarHeight，底部让开系统栏。
@@ -130,9 +131,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       .copyWith(color: scheme.onSurfaceVariant),
                 ),
               ],
-              const SizedBox(height: 16),
+              SizedBox(height: 16),
               SelectableText(
-                item.content.isEmpty ? '（无正文）' : item.content,
+                item.content.isEmpty ? context.l10n.noBody : item.content,
                 style: AppTextStyle.body.of(sheetContext),
               ),
             ],
@@ -145,12 +146,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   @override
   Widget build(BuildContext context) {
     return JmPage(
-      title: '站内通知',
+      title: context.l10n.notifications,
       loading: _refreshing,
       actions: <JmBarAction>[
         JmBarAction(
           glyph: AppGlyphs.refresh,
-          tooltip: '刷新',
+          tooltip: context.l10n.refresh,
           onPressed: _load,
         ),
       ],
@@ -160,14 +161,19 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   Widget _buildBody() {
     if (_items.isEmpty) {
-      if (_loading) return const JmLoading();
+      if (_loading) return JmLoading();
       if (_error != null) return JmError(message: _error!, onRetry: _load);
-      return const JmEmpty(message: '还没有通知');
+      return JmEmpty(message: context.l10n.noNotifications);
     }
 
     final scheme = context.colorScheme;
     return PrismListView(
-      padding: EdgeInsets.fromLTRB(16, 4, 16, 20 + context.bottomInset),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        context.appBarInset + 4,
+        16,
+        20 + context.bottomInset,
+      ),
       gap: 8,
       itemCount: _items.length,
       itemBuilder: (context, index) {
@@ -188,7 +194,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               overflow: TextOverflow.ellipsis,
             ),
             subtitle: item.content.isEmpty
-                ? const Text('无正文')
+                ? Text(context.l10n.noBody)
                 : Text(
                     item.content,
                     maxLines: 4,

@@ -11,6 +11,8 @@ import '../ui/section.dart';
 import '../ui/states.dart';
 import 'album_list_screen.dart';
 import 'week_screen.dart';
+import '../l10n/jm_strings.dart';
+import '../l10n/l10n.dart';
 
 /// 书库页：快捷入口（每周必看 / 随机推荐）+ 两级分类浏览。
 ///
@@ -101,7 +103,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       // 已经有数据时不要让整页变成错误页：保留旧列表，只用 banner 提示。
       if (_categories.isNotEmpty) {
         BannerHost.maybeOf(context)?.show(
-          '分类刷新失败',
+          context.l10n.libraryRefreshFailed,
           level: BannerLevel.error,
         );
       }
@@ -125,7 +127,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     Navigator.of(context).push(
       CardPageRoute<void>(
         builder: (_) => PagedAlbumScreen(
-          title: '随机推荐',
+          title: context.l10n.libraryRandom,
           asGrid: true,
           loader: (page) async {
             final list = await client.randomRecommend();
@@ -169,13 +171,13 @@ class _LibraryScreenState extends State<LibraryScreen>
 
     return JmPage(
       // 底部导航的一级页面：没有返回箭头。
-      title: '书库',
+      title: context.l10n.tabLibrary,
       showBack: false,
       loading: _refreshing,
       actions: <JmBarAction>[
         JmBarAction(
           glyph: AppGlyphs.refresh,
-          tooltip: '刷新',
+          tooltip: context.l10n.refresh,
           onPressed: _reload,
         ),
       ],
@@ -186,21 +188,26 @@ class _LibraryScreenState extends State<LibraryScreen>
   Widget _body(BuildContext context) {
     if (_categories.isEmpty) {
       if (_loading) {
-        return const JmLoading(label: '正在加载分类…');
+        return JmLoading(label: context.l10n.libraryLoadingCategories);
       }
       final error = _error;
       if (error != null) {
         return JmError(message: error, onRetry: () => _load());
       }
-      return const JmEmpty(message: '没有分类数据', hint: '点右上角的刷新按钮再试一次。');
+      return JmEmpty(message: context.l10n.libraryNoCategories, hint: context.l10n.libraryNoCategoriesHint);
     }
 
     return ListView(
       // 底部让开浮动 dock：用 context.bottomInset，不写死数字。
-      padding: EdgeInsets.fromLTRB(16, 4, 16, 24 + context.bottomInset),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        context.appBarInset + 4,
+        16,
+        24 + context.bottomInset,
+      ),
       children: <Widget>[
         _quickActions(context),
-        const SectionHeader(title: '分类'),
+        SectionHeader(title: context.l10n.libraryCategories),
         for (final category in _categories) ...<Widget>[
           _CategoryCard(
             key: ValueKey<String>(category.id),
@@ -220,15 +227,15 @@ class _LibraryScreenState extends State<LibraryScreen>
         Expanded(
           child: _QuickAction(
             glyph: AppGlyphs.clock,
-            label: '每周必看',
+            label: context.l10n.homeWeekly,
             onPressed: _openWeek,
           ),
         ),
-        const SizedBox(width: 12),
+        SizedBox(width: 12),
         Expanded(
           child: _QuickAction(
             glyph: AppGlyphs.shuffle,
-            label: '随机推荐',
+            label: context.l10n.libraryRandom,
             onPressed: _openRandom,
           ),
         ),
@@ -319,7 +326,7 @@ class _CategoryCardState extends State<_CategoryCard> {
             glyph: AppGlyphs.appsList,
             title: category.name,
             subtitle: category.totalAlbums > 0
-                ? '${_compactCount(category.totalAlbums)} 部'
+                ? context.l10n.libraryAlbumsCount(_compactCount(category.totalAlbums))
                 : null,
             trailing: AnimatedRotation(
               turns: _expanded ? 0 : -0.25,
@@ -373,8 +380,8 @@ class _CategoryCardState extends State<_CategoryCard> {
           ],
           FilledButton.icon(
             onPressed: widget.onOpenAll,
-            icon: const GlyphIcon(AppGlyphs.appsList, size: 18),
-            label: const Text('浏览全部'),
+            icon: GlyphIcon(AppGlyphs.appsList, size: 18),
+            label: Text(context.l10n.libraryBrowseAll),
           ),
         ],
       ),
@@ -386,10 +393,10 @@ class _CategoryCardState extends State<_CategoryCard> {
 /// 放在同一个文件里，迁移后的页面不引它，这里保留同样的换算规则）。
 String _compactCount(int value) {
   if (value >= 100000000) {
-    return '${(value / 100000000).toStringAsFixed(1)}亿';
+    return '${(value / 100000000).toStringAsFixed(1)}${JmStrings.current.unitHundredMillion}';
   }
   if (value >= 10000) {
-    return '${(value / 10000).toStringAsFixed(1)}万';
+    return '${(value / 10000).toStringAsFixed(1)}${JmStrings.current.unitTenThousand}';
   }
   return '$value';
 }

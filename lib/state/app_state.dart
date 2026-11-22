@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../core/chapter_cache.dart';
 import '../core/gateway_client.dart';
+import '../core/language.dart';
 import '../core/settings_store.dart';
 import '../core/theme_mode.dart';
 
@@ -30,6 +31,9 @@ class AppState extends ChangeNotifier {
   static const int lineCount = 4;
 
   JmThemeMode _themeMode = JmThemeMode.system;
+
+  /// 界面语言（默认跟随系统）。
+  JmLanguage _language = JmLanguage.system;
   // 液态玻璃默认开启；设置页的「低性能模式」打开时会把它置 false。
   bool _liquidGlass = true;
   bool _ready = false;
@@ -52,6 +56,9 @@ class AppState extends ChangeNotifier {
 
 
   JmThemeMode get themeMode => _themeMode;
+
+  /// 界面语言。
+  JmLanguage get language => _language;
 
   /// 是否开启液态玻璃（默认开；设置页「低性能模式」打开时为 false）。
   bool get liquidGlass => _liquidGlass;
@@ -202,6 +209,7 @@ class AppState extends ChangeNotifier {
 
     if (!_dirty) {
       _themeMode = saved.themeMode;
+      _language = saved.language;
       _liquidGlass = saved.liquidGlass;
       _searchHistory
         ..clear()
@@ -257,6 +265,15 @@ class AppState extends ChangeNotifier {
     unawaited(_persist());
   }
 
+  /// 切换界面语言：立即生效（`PrismApp.locale` 变了就重建整棵树），并落盘。
+  void setLanguage(JmLanguage value) {
+    if (_language == value) return;
+    _language = value;
+    _dirty = true;
+    notifyListeners();
+    unawaited(_persist());
+  }
+
   /// 切换液态玻璃。默认开启；设置页的「低性能模式」打开时会传 false 关掉它。
   /// 开启后 PrismApp 会用 ultra 档（完整色散 + 磨砂 + 折射）。
   void setLiquidGlass(bool enabled) {
@@ -299,6 +316,7 @@ class AppState extends ChangeNotifier {
         await settings.write(
           AppSettings(
             themeMode: _themeMode,
+            language: _language,
             searchHistory: List<String>.of(_searchHistory),
             jwtToken: client.jwtToken,
             avs: client.avs,

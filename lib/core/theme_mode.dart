@@ -22,10 +22,4 @@ enum JmThemeMode {
     _ => JmThemeMode.system,
   };
 
-  /// 界面上的中文标签。
-  String get label => switch (this) {
-    JmThemeMode.system => '跟随系统',
-    JmThemeMode.light => '浅色',
-    JmThemeMode.dark => '深色',
-  };
 }

@@ -3,6 +3,7 @@ import 'package:prism_ui/prism_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../data/account_models.dart';
+import '../l10n/l10n.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
 import '../ui/icons/icons.dart';
@@ -22,12 +23,14 @@ class AccountAlbumsScreen extends StatefulWidget {
     super.key,
     required this.title,
     required this.loader,
-    this.emptyMessage = '这里还没有内容',
+    this.emptyMessage,
   });
 
   final String title;
   final Future<AccountAlbumPage> Function(int page) loader;
-  final String emptyMessage;
+
+  /// 空列表时的提示；`null` 时用 [JmStrings.emptyHere]。
+  final String? emptyMessage;
 
   @override
   State<AccountAlbumsScreen> createState() => _AccountAlbumsScreenState();
@@ -108,7 +111,7 @@ class _AccountAlbumsScreenState extends State<AccountAlbumsScreen> {
       // 已有数据时保留旧列表，只用提示条报告失败（整页错误只留给空列表）。
       if (_items.isNotEmpty) {
         BannerHost.maybeOf(context)?.show(
-          '加载失败：$e',
+          context.l10n.loadFailed('$e'),
           level: BannerLevel.error,
         );
       }
@@ -128,7 +131,7 @@ class _AccountAlbumsScreenState extends State<AccountAlbumsScreen> {
       actions: <JmBarAction>[
         JmBarAction(
           glyph: AppGlyphs.refresh,
-          tooltip: '刷新',
+          tooltip: context.l10n.refresh,
           onPressed: () => _load(refresh: true),
         ),
       ],
@@ -145,7 +148,7 @@ class _AccountAlbumsScreenState extends State<AccountAlbumsScreen> {
           onRetry: () => _load(refresh: true),
         );
       }
-      return JmEmpty(message: widget.emptyMessage);
+      return JmEmpty(message: widget.emptyMessage ?? context.l10n.emptyHere);
     }
 
     return CustomScrollView(
@@ -153,7 +156,12 @@ class _AccountAlbumsScreenState extends State<AccountAlbumsScreen> {
       slivers: <Widget>[
         SliverPadding(
           // 底部让开系统栏 / 悬浮底栏（`context.bottomInset`，不写死数字）。
-          padding: EdgeInsets.fromLTRB(16, 4, 16, 24 + context.bottomInset),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            context.appBarInset + 4,
+            16,
+            24 + context.bottomInset,
+          ),
           sliver: SliverGrid(
             gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
               maxCrossAxisExtent: 190,
