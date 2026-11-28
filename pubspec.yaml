@@ -1,5 +1,6 @@
 name: flutterjm
-description: "FlutterJM - a Flutter application."
+description: "FlutterJM - 一个基于 prism_ui 的第三方漫画阅读客户端。"
+license: GPL-3.0-or-later
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
