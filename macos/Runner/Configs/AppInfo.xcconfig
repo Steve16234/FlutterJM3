@@ -8,7 +8,7 @@
 PRODUCT_NAME = flutterjm
 
 // The application's bundle identifier
-PRODUCT_BUNDLE_IDENTIFIER = com.steve1623.flutterjm
+PRODUCT_BUNDLE_IDENTIFIER = com.Steve1623.FlutterJM3
 
 // The copyright displayed in application information
 PRODUCT_COPYRIGHT = Copyright © 2026 com.steve1623. All rights reserved.

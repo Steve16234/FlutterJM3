@@ -1,4 +1,4 @@
-package com.steve1623.flutterjm
+package com.Steve1623.FlutterJM3
 
 import android.content.ContentValues
 import android.content.Intent
