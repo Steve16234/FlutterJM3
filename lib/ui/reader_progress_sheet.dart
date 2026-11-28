@@ -414,8 +414,16 @@ class _ProgressControlsState extends State<_ProgressControls> {
             onChangeEnd: total < 1
                 ? null
                 : (value) {
-                    _hideBubble();
-                    _requestJump(value.round());
+                    // 手势结束/取消的回调发生在手势竞技场（gesture arena）的
+                    // resolve 阶段。若在这里同步 setState + 增删 Overlay +
+                    // 启动滚动动画，会让后续的触摸事件路由卡死：界面仍流畅、
+                    // 系统返回键仍可用，但所有触摸全部失灵。推迟到下一帧，
+                    // 避开竞技场阶段再收尾。
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (!mounted) return;
+                      _hideBubble();
+                      _requestJump(value.round());
+                    });
                   },
           ),
         ),
