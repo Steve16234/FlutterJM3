@@ -172,9 +172,15 @@ void main() {
       expect(seen.last['Authorization'], '');
 
       expect(app.loggedIn, isFalse);
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-      final saved = await SettingsStore(directory: tmp).read();
-      expect(saved.jwtToken, isNull);
+      // 401 清会话后的落盘是 unawaited 的异步写盘；CI 负载高时固定等
+      // 100ms 偶发不够（间歇性失败）。轮询到清空或超时，消除 flaky。
+      String? savedToken;
+      for (var i = 0; i < 30; i++) {
+        savedToken = (await SettingsStore(directory: tmp).read()).jwtToken;
+        if (savedToken == null) break;
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(savedToken, isNull);
       app.dispose();
     });
 
