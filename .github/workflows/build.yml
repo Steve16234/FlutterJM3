@@ -65,7 +65,7 @@ jobs:
 
       # 有了上面的 key.properties，这里打出的直接是签好名的 Release 包
       - name: Build release APK
-        run: flutter build apk --release
+        run: flutter build apk --release --target-platform android-arm,android-arm64
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
