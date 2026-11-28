@@ -7,6 +7,12 @@ name: Build Android APK
 on:
   workflow_dispatch: # 手动点 Run workflow
   push:
+    # 文档、CI 配置等非代码改动不触发构建
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - '.github/**'
+      - 'LICENSE'
     tags:
       - 'v*' # 或打一个 v 开头的 tag 自动触发
 
