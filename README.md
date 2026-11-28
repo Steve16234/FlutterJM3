@@ -4,14 +4,14 @@
 
 - **许可证**：[GPL-3.0](LICENSE)
 - **当前版本**：1.0.0+1
-- **构建状态**：[Build Android APK](https://github.com/Steve16234/FlutterJM3/actions/workflows/build.yml)
+- **构建状态**：[![Build Android APK](https://github.com/Steve16234/FlutterJM3/actions/workflows/build.yml/badge.svg)](https://github.com/Steve16234/FlutterJM3/actions/workflows/build.yml)
 
 > 本项目为学习与技术交流目的的非官方客户端，与漫画站点官方无关。详见文末[免责声明](#免责声明)。
 
 ## 功能特性
 
 **浏览与发现**
-- 首页：推荐位轮播、最新更新、每周连载三个板块并发加载
+- 首页：推荐板块（横滑小卡）、最新更新、每周连载三个板块并发加载
 - 分类筛选、热门标签、随机推荐、每周必看（按期数筛选）
 - 搜索：关键词、排序、搜索历史（本地持久化）、JM 号直达
 
