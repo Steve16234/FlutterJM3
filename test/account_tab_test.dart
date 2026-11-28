@@ -44,7 +44,7 @@ void _phoneView(WidgetTester tester) {
 }
 
 void main() {
-  testWidgets('底栏第三页是登录页', (tester) async {
+  testWidgets('底栏登录页是登录表单', (tester) async {
     _phoneView(tester);
     final app = AppState(client: GatewayClient(client: fakeGateway()));
 
@@ -52,9 +52,9 @@ void main() {
     await tester.pump();
 
     expect(find.byType(prism.NavigationDock), findsOneWidget);
-    expect(_labels(tester), <String>['发现', '书库', '登录', '设置']);
+    expect(_labels(tester), <String>['发现', '书库', '离线', '登录', '设置']);
 
-    // 点第三页 -> 直接是登录表单（不用再点一次）
+    // 点登录页 -> 直接是登录表单（不用再点一次）
     await tester.tap(find.text('登录'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
@@ -66,7 +66,7 @@ void main() {
     app.dispose();
   });
 
-  testWidgets('登录成功后第三页变成「我的」并显示账号', (tester) async {
+  testWidgets('登录成功后登录页变成「我的」并显示账号', (tester) async {
     _phoneView(tester);
     final app = AppState(
       client: GatewayClient(client: fakeGateway(loginData: loginOk)),
@@ -97,7 +97,7 @@ void main() {
     expect(find.text('退出登录'), findsOneWidget);
 
     // 页签文案跟着变成「我的」
-    expect(_labels(tester), <String>['发现', '书库', '我的', '设置']);
+    expect(_labels(tester), <String>['发现', '书库', '离线', '我的', '设置']);
 
     await tester.pumpWidget(const SizedBox());
     app.dispose();
@@ -113,6 +113,14 @@ void main() {
     await tester.tap(find.text('设置'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
+
+    // 「页图缓存」在设置页 ListView 靠下位置，超出测试视口不会被构建，
+    // 先滚到它再断言（ListView 懒加载）。
+    await tester.scrollUntilVisible(
+      find.text('页图缓存'),
+      200,
+    );
+    await tester.pump();
 
     expect(find.text('账号'), findsNothing);
     expect(find.text('页图缓存'), findsOneWidget);
