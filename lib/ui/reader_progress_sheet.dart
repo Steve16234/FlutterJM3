@@ -52,6 +52,10 @@ const double _bubbleWidth = 148;
 const double _bubbleHeight = 196;
 const double _bubbleGap = 22;
 
+/// 拖动停下来多久才去取缩略图。足够长以吞掉「一口气划几十页」的连续回调，
+/// 又短到手指一停就能看到预览，不会觉得迟钝。
+const Duration _thumbSettle = Duration(milliseconds: 90);
+
 class _ReaderProgressSheetState extends State<ReaderProgressSheet> {
   Timer? _hintTimer;
   bool _hintVisible = false;
@@ -181,6 +185,11 @@ class _ProgressControlsState extends State<_ProgressControls> {
   /// 已经请求过缩略图的页号（避免同一页重复进加载管线）。
   int? _thumbPage;
 
+  /// 拖动缩略图防抖：快速划过很多页时一页都不加载，停手后才取当前页。
+  /// 一口气划过几十页会把几十张整页原图（≈25MB/张）塞进加载管线和 GPU，
+  /// 液态玻璃额外占着 atlas / shader 时就会把 UI 拖到冻结。
+  Timer? _thumbDebounce;
+
   Timer? _settleTimer;
 
   /// 拖动中的预览页。松手后保留，直到父级 [currentPage] 追上目标页再交还控制权，
@@ -191,6 +200,7 @@ class _ProgressControlsState extends State<_ProgressControls> {
   @override
   void dispose() {
     _settleTimer?.cancel();
+    _thumbDebounce?.cancel();
     _hideBubble();
     _scrub.dispose();
     _input.dispose();
@@ -276,24 +286,36 @@ class _ProgressControlsState extends State<_ProgressControls> {
   }
 
   /// 页号变了才去要缩略图：拖动时每帧都会回调，不能每帧都进加载管线。
+  ///
+  /// 一次性快速划过很多页时，[page] 会在几帧里连跳几十个值。若每次换页都
+  /// 立刻 `provider(page)`，就会同时发起几十个加载：每张整页原图 ≈25MB，
+  /// 并发解码 + 液态玻璃每帧捕获会把线程压爆，UI 冻结但物理返回仍可用。
+  /// 这里做防抖：只有手指停下（或松手）后才真正取最终停留页的缩略图。
   void _loadThumb(int page) {
     final provider = widget.thumbnailOf;
-    if (provider == null || _thumbPage == page) return;
-    _thumbPage = page;
-    unawaited(provider(page).then((image) {
-      if (!mounted || _thumbPage != page) return;
-      final current = _scrub.value;
-      if (current == null) return;
-      if (image == null && current.thumb != null) return;
-      _scrub.value = (
-        page: current.page,
-        center: current.center,
-        thumb: image,
-      );
-    }));
+    if (provider == null) return;
+    // 已经拿到这一页的图就别再排定时器。
+    if (_thumbPage == page && _scrub.value?.thumb != null) return;
+    _thumbDebounce?.cancel();
+    _thumbDebounce = Timer(_thumbSettle, () {
+      if (!mounted) return;
+      _thumbPage = page;
+      unawaited(provider(page).then((image) {
+        if (!mounted || _thumbPage != page) return;
+        final current = _scrub.value;
+        if (current == null) return;
+        if (image == null && current.thumb != null) return;
+        _scrub.value = (
+          page: current.page,
+          center: current.center,
+          thumb: image,
+        );
+      }));
+    });
   }
 
   void _hideBubble() {
+    _thumbDebounce?.cancel();
     _bubble?.remove();
     _bubble = null;
     _thumbPage = null;
@@ -392,8 +414,16 @@ class _ProgressControlsState extends State<_ProgressControls> {
             onChangeEnd: total < 1
                 ? null
                 : (value) {
-                    _hideBubble();
-                    _requestJump(value.round());
+                    // 手势结束/取消的回调发生在手势竞技场（gesture arena）的
+                    // resolve 阶段。若在这里同步 setState + 增删 Overlay +
+                    // 启动滚动动画，会让后续的触摸事件路由卡死：界面仍流畅、
+                    // 系统返回键仍可用，但所有触摸全部失灵。推迟到下一帧，
+                    // 避开竞技场阶段再收尾。
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (!mounted) return;
+                      _hideBubble();
+                      _requestJump(value.round());
+                    });
                   },
           ),
         ),
