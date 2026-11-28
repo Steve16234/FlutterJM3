@@ -8,6 +8,8 @@
 
 > 本项目为学习与技术交流目的的非官方客户端，与漫画站点官方无关。详见文末[免责声明](#免责声明)。
 
+> **群友二改版**：想要 JM + E-Hentai + Pixiv 三站聚合的社区衍生版本，请前往 [`kei/deepseek` 分支](https://github.com/Steve16234/FlutterJM3/tree/kei/deepseek)——由群友基于本分支二次修改，非官方维护。详见[该分支 README](https://github.com/Steve16234/FlutterJM3/blob/kei/deepseek/README.md) 及[与主分支的区别](https://github.com/Steve16234/FlutterJM3/blob/kei/deepseek/README.md#与主分支main的区别)。
+
 ## 功能特性
 
 **浏览与发现**
