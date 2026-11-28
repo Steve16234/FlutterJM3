@@ -6,6 +6,12 @@ part of 'liquid_glass.dart';
 const double _captureFrost = 2;
 const int _maxDivisor = 8;
 const double _maxCaptureSide = 2048;
+// 一张 atlas 的绝对上限。单 pane 的 texel 已由 _maxCaptureSide 约束，但多个
+// band 是纵向累加的，理论上会超过它；转场/横竖屏切换的过渡态里 transform
+// 瞬时膨胀时，尺寸更会涨到几万甚至 NaN/Infinity。toImageSync 在 UI isolate
+// 上同步光栅化，喂给它一个失控的尺寸会分配超大 image、把主线程卡死，表现
+// 为「液态玻璃模式下突然卡住」。这里给一个硬上限兜底（正常帧不会触及）。
+const double _atlasHardLimit = _maxCaptureSide * 4;
 // The blur of a downscaled capture read linearly, in its own pixels.
 const double _captureSoftness = 0.5;
 // How far content may paint past the bounds its layer was recorded for.
@@ -563,7 +569,17 @@ class _LiquidGlassHostLayer extends ContainerLayer {
     final storage = entry.toHost.storage;
     final stretch = math.max(storage[0].abs(), storage[5].abs());
     final device = entry.device;
-    if (stretch == 0 || device.isEmpty || !device.overlaps(bounds)) {
+    // 转场/旋转的过渡态里 transform 可能瞬时带出 NaN/Infinity。NaN 矩形
+    // 的 isEmpty 恒为 false，会一路流进 slot/texels，最后让 toImageSync
+    // 拿到非有限尺寸而卡死主线程。这里在源头丢弃这类退化条目。
+    if (!stretch.isFinite ||
+        !device.left.isFinite ||
+        !device.top.isFinite ||
+        !device.right.isFinite ||
+        !device.bottom.isFinite ||
+        stretch == 0 ||
+        device.isEmpty ||
+        !device.overlaps(bounds)) {
       pane
         .._held = null
         .._heldHaze = null;
@@ -710,7 +726,30 @@ class _LiquidGlassHostLayer extends ContainerLayer {
       bands.fold(0.0, (width, band) => math.max(width, band.rect.width)),
       top,
     );
+    // 尺寸可能被异常 transform 污染成 NaN/Infinity/失控大值。这类值一旦
+    // 传给 toImageSync 会在 UI isolate 同步分配一张巨型 image，把主线程
+    // 卡死（表现为「突然卡住」）。此时复用上一张 atlas；若还没有上一张，
+    // 就退化为最小安全图，下一帧布局稳定后会重新捕获。
     final previous = level < _atlases.length ? _atlases[level] : null;
+    if (!size.width.isFinite ||
+        !size.height.isFinite ||
+        size.width > _atlasHardLimit ||
+        size.height > _atlasHardLimit) {
+      for (final picture in pictures) {
+        picture.dispose();
+      }
+      if (previous != null) {
+        return (atlas: previous.image, taken: false, kept: 0);
+      }
+      final safeRecorder = ui.PictureRecorder();
+      Canvas(safeRecorder).drawRect(
+        const Rect.fromLTWH(0, 0, 1, 1),
+        Paint()..color = Colors.transparent,
+      );
+      final image = safeRecorder.endRecording().toImageSync(1, 1);
+      _atlases.add((image: image, bands: const <_Band>[]));
+      return (atlas: image, taken: true, kept: 0);
+    }
     final last = previous?.bands ?? const <_Band>[];
     if (previous != null &&
         previous.image.width == size.width &&

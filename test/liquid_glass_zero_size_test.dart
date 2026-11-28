@@ -10,6 +10,11 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 /// 修复：
 /// * `_place`：`covered.isEmpty` 时跳过该面板；
 /// * `_snapshot`：尺寸不足 1px 时不再用 0 调 `toImageSync`。
+///
+/// 另：过渡态里 transform 可能带出 NaN/Infinity 或失控的大尺寸，`toImageSync`
+/// 在 UI isolate 同步分配这样的巨型 image 会把主线程卡死（「突然卡住」）。
+/// 修法：`_place` 在源头丢弃非有限几何；`_snapshot` 对非有限/超 _atlasHardLimit
+/// 的尺寸复用上一张 atlas 或退化为 1×1 安全图。
 void main() {
   setUp(() {
     LiquidGlassHost.debugCaptures = 0;

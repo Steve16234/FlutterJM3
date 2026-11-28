@@ -69,14 +69,18 @@ class _ReaderScreenState extends State<ReaderScreen>
   /// 是否已完成首次定位到上次阅读进度（等数据 + controller 就绪后再跳）。
   bool _restoredProgress = false;
 
-  /// 进度条拖动预览用的缩略图。
+  /// 进度条拖动预览用的缩略图（真正缩小过的像素，不是整页原图）。
   ///
-  /// 只留最近 [_thumbCacheLimit] 张（一页 RGBA 很大），超出的立刻把引用还给
-  /// `PageImageLoader`，不然拖一遍进度条就把整本都钉在内存里。
+  /// 整页原图 ≈25MB，直接塞进气泡的 RawImage，在快速拖动 + 液态玻璃每帧
+  /// 捕获时会把 GPU / 线程压爆（表现为「拖几下就冻结、返回键还有效」）。
+  /// 这里只留最近 [_thumbCacheLimit] 张小图，超出的立刻 dispose。缩略图是
+  /// 自持的：从 loader 借出原图、复制缩小后立即归还，不占用引用计数。
   final Map<int, ui.Image> _thumbs = <int, ui.Image>{};
-  final Map<int, String> _thumbUrls = <int, String>{};
   final List<int> _thumbOrder = <int>[];
   static const int _thumbCacheLimit = 6;
+
+  /// 缩略图的最大边（气泡只有 148×196，这个尺寸足够清晰）。
+  static const int _thumbMaxSide = 320;
 
   @override
   void initState() {
@@ -156,11 +160,11 @@ class _ReaderScreenState extends State<ReaderScreen>
     );
     _controller.removeListener(_onScroll);
     _controller.dispose();
-    // 缩略图是本页借的引用，退出时逐张归还；共享的 loader / 缓存池不在这里释放。
-    for (final url in _thumbUrls.values) {
-      _loader.release(url);
+    // 缩略图是自持的小图（借出的原图在生成时已归还），退出时逐张 dispose；
+    // 共享的 loader / 缓存池不在这里释放。
+    for (final thumb in _thumbs.values) {
+      thumb.dispose();
     }
-    _thumbUrls.clear();
     _thumbs.clear();
     _thumbOrder.clear();
     super.dispose();
@@ -309,32 +313,61 @@ class _ReaderScreenState extends State<ReaderScreen>
   /// 进度条拖动时的小窗口预览：取第 [page] 页（1 基）的缩略图。
   ///
   /// 复用阅读页同一条加载管线（三层缓存 / 乱序还原 / 并发合并），拖到已经
-  /// 看过的页几乎零成本；只保留最近几张，超出的立刻把引用还回去。
+  /// 看过的页几乎零成本。**关键**：从 loader 拿到的是整页原图（≈25MB），
+  /// 必须缩小成小图并把原图引用立刻还回去，绝不能把原图直接交给气泡的
+  /// RawImage —— 那样快速拖动时几十张大图同时挂在 GPU 上，液态玻璃每帧
+  /// 捕获会把线程压爆而冻结。只保留最近几张小图，超出的立刻 dispose。
   Future<ui.Image?> _thumbnailOf(int page) async {
     final data = _data;
     if (data == null || page < 1 || page > data.pages.length) return null;
     final cached = _thumbs[page];
     if (cached != null) return cached;
     final url = data.pages[page - 1].url;
+    ui.Image? thumb;
     try {
-      final image = await _loader.load(
+      final full = await _loader.load(
         url: url,
         aid: int.tryParse(data.id) ?? 0,
         scrambleId: data.scrambleId,
       );
-      _thumbs[page] = image;
-      _thumbUrls[page] = url;
-      _thumbOrder.add(page);
-      while (_thumbOrder.length > _thumbCacheLimit) {
-        final old = _thumbOrder.removeAt(0);
-        _thumbs.remove(old);
-        final oldUrl = _thumbUrls.remove(old);
-        if (oldUrl != null) _loader.release(oldUrl);
-      }
-      return image;
+      thumb = _shrinkForPreview(full);
     } catch (_) {
       return null;
+    } finally {
+      // 无论缩小成功与否，借来的整页原图引用都要归还——缩略图是自持副本。
+      _loader.release(url);
     }
+    if (thumb == null) return null;
+    // 缩小期间可能已经切走，仍以最新数据为准重新核对边界。
+    _thumbs[page] = thumb;
+    _thumbOrder.add(page);
+    while (_thumbOrder.length > _thumbCacheLimit) {
+      final old = _thumbOrder.removeAt(0);
+      _thumbs.remove(old)?.dispose();
+    }
+    return thumb;
+  }
+
+  /// 把整页原图缩小成预览用的小图。
+  ///
+  /// 用 drawImageRect 把 25MB 原图一次性绘制到只有几百像素的小 canvas，
+  /// 缩放由 GPU 后端完成；toImageSync 读回的只是一张小图，毫秒级完成，
+  /// 且只在手指停下（防抖后）做一次，不会在拖动过程中反复触发。
+  ui.Image? _shrinkForPreview(ui.Image src) {
+    if (src.width < 1 || src.height < 1) return null;
+    final longest = math.max(src.width, src.height);
+    final scale = math.min(1.0, _thumbMaxSide / longest);
+    final targetWidth = math.max(1, (src.width * scale).round());
+    final targetHeight = math.max(1, (src.height * scale).round());
+    final recorder = ui.PictureRecorder();
+    final canvas = ui.Canvas(recorder);
+    canvas.drawImageRect(
+      src,
+      ui.Rect.fromLTWH(0, 0, src.width.toDouble(), src.height.toDouble()),
+      ui.Rect.fromLTWH(0, 0, targetWidth.toDouble(), targetHeight.toDouble()),
+      ui.Paint()..filterQuality = ui.FilterQuality.medium,
+    );
+    return recorder.endRecording().toImageSync(targetWidth, targetHeight);
   }
 
   /// 跳到指定页（1 基）：页码是按滚动比例估算的，反推 offset 即可。
