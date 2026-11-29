@@ -4,6 +4,7 @@ import android.app.DownloadManager
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
@@ -126,6 +127,29 @@ class MainActivity : FlutterActivity() {
                             val id = (call.argument<Number>("id") ?: error("missing id")).toLong()
                             installDownloaded(id)
                             result.success(true)
+                        }
+                        "versionInfo" -> {
+                            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                packageManager.getPackageInfo(
+                                    packageName,
+                                    PackageManager.PackageInfoFlags.of(0)
+                                )
+                            } else {
+                                @Suppress("DEPRECATION")
+                                packageManager.getPackageInfo(packageName, 0)
+                            }
+                            val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                                info.longVersionCode.toInt()
+                            } else {
+                                @Suppress("DEPRECATION")
+                                info.versionCode
+                            }
+                            result.success(
+                                mapOf(
+                                    "versionName" to (info.versionName ?: ""),
+                                    "versionCode" to code,
+                                )
+                            )
                         }
                         else -> result.notImplemented()
                     }

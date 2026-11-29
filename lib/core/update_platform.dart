@@ -63,4 +63,17 @@ class UpdatePlatform {
   /// 调起系统安装界面。
   Future<void> install(int id) =>
       _channel.invokeMethod<void>('install', <String, Object?>{'id': id});
+
+  /// 读取当前安装包的真实版本（versionName / versionCode）。
+  ///
+  /// 用它而不是写死常量，避免 `pubspec.yaml` 改了版本、界面还显示旧号码。
+  Future<({String versionName, int versionCode})?> versionInfo() async {
+    final raw = await _channel.invokeMapMethod<String, Object?>('versionInfo');
+    if (raw == null) return null;
+    final code = raw['versionCode'];
+    return (
+      versionName: '${raw['versionName'] ?? ''}',
+      versionCode: code is int ? code : int.tryParse('${code ?? ''}') ?? 0,
+    );
+  }
 }

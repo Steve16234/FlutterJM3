@@ -39,11 +39,17 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  /// 版本号：与 `pubspec.yaml` 的 `version:` 逐字一致。
-  ///
-  /// 项目没有 `package_info_plus` 依赖（加依赖超出本页范围），所以这里只能
-  /// 写常量；改版本号时两处一起改。见交付说明「需要补进套件」。
-  static const String _appVersion = '1.0.0+1';
+  /// 兜底版本号：拿不到系统真实版本时才用，与 `pubspec.yaml` 的 `version:` 一致。
+  static const String _fallbackVersion = '1.1.0+24';
+
+  /// 展示用版本号（运行时用系统真实值覆盖：`1.1.0+24`）。
+  String _appVersion = _fallbackVersion;
+
+  /// 用于比较的纯版本号（`1.1.0`）。
+  String _versionName = '1.1.0';
+
+  /// 构建号（versionCode），用于和 CI 的 `build-N` 比较。
+  int _versionCode = 24;
 
   CacheUsage? _usage;
   bool _busy = false;
@@ -52,10 +58,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// 正在检查更新（避免重复点击）。
   bool _checkingUpdate = false;
 
-  /// 用于比较的纯版本号（去掉 `+build`）。
-  static String get _versionName {
-    final plus = _appVersion.indexOf('+');
-    return plus >= 0 ? _appVersion.substring(0, plus) : _appVersion;
+  /// 读真实版本号（系统 PackageManager），避免和 pubspec 写死的常量对不上。
+  Future<void> _loadVersion() async {
+    try {
+      final info = await const UpdatePlatform().versionInfo();
+      if (info == null || !mounted) return;
+      setState(() {
+        _versionName = info.versionName;
+        _versionCode = info.versionCode;
+        _appVersion = info.versionCode > 0
+            ? '${info.versionName}+${info.versionCode}'
+            : info.versionName;
+      });
+    } catch (_) {
+      // 拿不到就沿用兜底常量。
+    }
   }
 
   /// 检查更新：优先镜像站查 GitHub Release，失败回落源站。
@@ -67,7 +84,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     try {
       final info = await const UpdateService().checkLatest(
         currentVersion: _versionName,
-        currentBuild: UpdateService.parseBuildNumber(_appVersion),
+        currentBuild: _versionCode,
       );
       if (!mounted) return;
       if (info == null) {
@@ -176,6 +193,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     super.initState();
     _refreshUsage();
     _loadDownloadSettings();
+    _loadVersion();
   }
 
   Future<void> _loadDownloadSettings() async {
