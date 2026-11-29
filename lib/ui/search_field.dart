@@ -117,10 +117,11 @@ class _JmSearchFieldState extends State<JmSearchField> {
   Widget build(BuildContext context) {
     final scheme = context.colorScheme;
     final pill = AppShape.input.copyWith(borderRadius: AppRadius.full);
-    // 液态玻璃开启时：胶囊本体交给 prism 的 LiquidGlass（shader 折射背后的内容），
-    // TextField 的填充改透明——再画一层实底会把玻璃完全盖住。
-    // 关闭时：和顶栏圆钮 / 首页胶囊一致走 ios_liquid_glass 的磨砂 fallback，
-    // 而不是实底填充，否则关玻璃后输入框没有磨砂、其余按钮却有。
+    // 液态玻璃开启时（完整档 / 低性能模式的省电档）：胶囊本体交给 prism 的
+    // LiquidGlass（shader 折射背后的内容），TextField 的填充改透明——再画一层
+    // 实底会把玻璃完全盖住。
+    // 玻璃彻底关闭时：和顶栏圆钮 / 首页胶囊一致走 ios_liquid_glass 的磨砂
+    // fallback，而不是实底填充，否则关玻璃后输入框没有磨砂、其余按钮却有。
     final glass = LiquidGlassScope.of(context);
     final fill = const Color(0x00000000);
     final field = ListenableBuilder(

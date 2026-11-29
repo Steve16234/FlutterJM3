@@ -1,0 +1,74 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:flutterjm/core/update_service.dart';
+
+UpdateInfo _info(String tag, {int? buildNumber}) => UpdateInfo(
+  tag: tag,
+  version: tag.replaceFirst(RegExp('^[vV]'), ''),
+  notes: '',
+  apkUrl: 'https://example.com/app.apk',
+  apkName: 'app.apk',
+  buildNumber: buildNumber,
+);
+
+void main() {
+  group('版本解析', () {
+    test('归一化去掉 v 前缀与 build 后缀', () {
+      expect(UpdateService.normalizeVersion('v1.2.3'), '1.2.3');
+      expect(UpdateService.normalizeVersion('1.2.3+45'), '1.2.3');
+      expect(UpdateService.normalizeVersion('1.2.3-beta.1'), '1.2.3');
+    });
+
+    test('CI 的 build-N tag 解析出构建号', () {
+      expect(UpdateService.parseBuildTag('build-23'), 23);
+      expect(UpdateService.parseBuildTag('BUILD-7'), 7);
+      expect(UpdateService.parseBuildTag('v1.0.0'), isNull);
+    });
+
+    test('从 pubspec 版本里取构建号', () {
+      expect(UpdateService.parseBuildNumber('1.0.0+1'), 1);
+      expect(UpdateService.parseBuildNumber('1.0.0'), 0);
+    });
+  });
+
+  group('新版本判定', () {
+    test('build-N 按构建号比较（仓库实际发版形式）', () {
+      // 当前 1.0.0+1，最新 build-23 → 有更新
+      expect(
+        UpdateService.isNewerThan(
+          _info('build-23', buildNumber: 23),
+          currentVersion: '1.0.0',
+          currentBuild: 1,
+        ),
+        isTrue,
+      );
+      // 当前构建号更大 → 不是更新
+      expect(
+        UpdateService.isNewerThan(
+          _info('build-5', buildNumber: 5),
+          currentVersion: '1.0.0',
+          currentBuild: 9,
+        ),
+        isFalse,
+      );
+    });
+
+    test('语义化 tag 按 x.y.z 比较', () {
+      expect(
+        UpdateService.isNewerThan(
+          _info('v1.1.0'),
+          currentVersion: '1.0.9',
+          currentBuild: 1,
+        ),
+        isTrue,
+      );
+      expect(
+        UpdateService.isNewerThan(
+          _info('v1.0.0'),
+          currentVersion: '1.0.0',
+          currentBuild: 1,
+        ),
+        isFalse,
+      );
+    });
+  });
+}

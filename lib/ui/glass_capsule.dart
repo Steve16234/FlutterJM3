@@ -6,10 +6,10 @@ import 'package:prism_ui/prism_ui.dart';
 /// 用来替代「贴屏幕边缘的整条玻璃」：胶囊四周留白、完全圆角、带一点投影，
 /// 浮在内容之上，而不是一条横贯屏幕的大玻璃板。
 ///
-/// - 液态玻璃开启：prism 的 [LiquidGlass] 胶囊（弱透镜 + 轻微雾化），
-///   和搜索胶囊 / dock 同一套 shader；
-/// - 关闭（低性能模式）：实底浮动胶囊（`SurfaceLevel.floatingOf` + 阴影），
-///   与普通浮层一致。
+/// - 液态玻璃开启（完整档 / 低性能模式的省电档）：prism 的 [LiquidGlass]
+///   胶囊（弱透镜 + 轻微雾化），和搜索胶囊 / dock 同一套 shader；
+/// - 玻璃彻底关闭：实底浮动胶囊（`SurfaceLevel.floatingOf` + 阴影），与普通
+///   浮层一致。
 class GlassCapsule extends StatelessWidget {
   const GlassCapsule({
     super.key,

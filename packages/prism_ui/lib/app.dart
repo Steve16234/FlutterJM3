@@ -6,6 +6,7 @@ import 'package:prism_ui/focus.dart';
 import 'package:prism_ui/liquid_glass.dart';
 import 'package:prism_ui/measure.dart';
 import 'package:prism_ui/navigator.dart';
+import 'package:prism_ui/predictive_back.dart';
 import 'package:prism_ui/scroll_behavior.dart';
 import 'package:prism_ui/text.dart';
 import 'package:prism_ui/text_selection_controls.dart';
@@ -86,9 +87,18 @@ class PrismApp extends StatefulWidget {
 
 class _PrismAppState extends State<PrismApp> {
   final _heroController = HeroController();
+  final _predictiveBackObserver = PredictiveBackObserver();
+
+  @override
+  void initState() {
+    super.initState();
+    // 接收 Android 系统预测式返回手势，驱动 prism 路由自己的转场动画。
+    _predictiveBackObserver.attach();
+  }
 
   @override
   void dispose() {
+    _predictiveBackObserver.detach();
     _heroController.dispose();
     super.dispose();
   }
@@ -166,6 +176,7 @@ class _PrismAppState extends State<PrismApp> {
         controller: _heroController,
         child: WidgetsApp(
           navigatorKey: widget.navigatorKey,
+          navigatorObservers: <NavigatorObserver>[_predictiveBackObserver],
           home: widget.home,
           onGenerateRoute: widget.onGenerateRoute,
           onNavigationNotification: widget.onNavigationNotification,

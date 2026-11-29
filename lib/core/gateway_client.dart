@@ -4,6 +4,8 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+
+import 'content_block.dart' show ContentBlockRules;
 import '../l10n/jm_strings.dart';
 
 import '../data/account_models.dart';
@@ -597,6 +599,57 @@ class GatewayClient {
     return data is Map ? data.cast<String, dynamic>() : <String, dynamic>{};
   }
 
+  /// 详情标签缓存：搜索 / 列表接口不下发 tags，补拉详情后写回，避免重复请求。
+  final Map<String, List<String>> _detailTagCache = <String, List<String>>{};
+
+  /// 取作品详情里的标签（带缓存、失败回落空列表）。
+  ///
+  /// 列表/搜索接口的条目通常没有 tags，用它补拉详情标签后再做屏蔽判定。
+  Future<List<String>> detailTags(String id) async {
+    final cached = _detailTagCache[id];
+    if (cached != null) return cached;
+    try {
+      final json = await album(id);
+      final detail = AlbumDetail.fromJson(json);
+      final tags = List<String>.of(detail.tags);
+      _detailTagCache[id] = tags;
+      return tags;
+    } catch (_) {
+      return const <String>[];
+    }
+  }
+
+  /// 按真实标签过滤搜索/列表结果：没有 tags 的条目补拉详情标签后再判定。
+  ///
+  /// 用给定并发度批量补拉，完成后按当前屏蔽规则组装成新列表返回。
+  /// 已有 tags 的条目直接用，不再请求详情。
+  Future<List<AlbumSummary>> filterWithDetailTags(
+    List<AlbumSummary> items, {
+    int concurrency = 8,
+  }) async {
+    final rules = ContentBlockRules.instance;
+    if (rules.isEmpty) return items;
+    final need = items.where((a) => a.tags.isEmpty).toList();
+    final tagsById = <String, List<String>>{};
+    for (var start = 0; start < need.length; start += concurrency) {
+      final batch = need.skip(start).take(concurrency).toList();
+      final resolved = await Future.wait<List<String>>(
+        batch.map((a) => detailTags(a.id)),
+      );
+      for (var i = 0; i < batch.length; i++) {
+        tagsById[batch[i].id] = resolved[i];
+      }
+    }
+    return items.where((a) {
+      final tags = a.tags.isEmpty ? (tagsById[a.id] ?? a.tags) : a.tags;
+      return !rules.blocksAlbum(
+        tags: <String>[...tags, a.categoryTitle, a.categorySubTitle],
+        author: a.author,
+        title: a.name,
+      );
+    }).toList(growable: false);
+  }
+
   /// 阅读页数据（含 `scramble_id`）。
   Future<Map<String, dynamic>> comicRead(String id) async {
     final data = await get('comic_read', query: <String, String>{'id': id});
@@ -868,7 +921,9 @@ class GatewayClient {
       normalized['name'] ??= map['title'];
       normalized['image'] ??= map['cover'] ?? map['img'];
       final album = AlbumSummary.fromJson(normalized);
-      if (album.id.isNotEmpty) items.add(album);
+      if (album.id.isEmpty) continue;
+      // 收藏 / 历史 / 关注是用户主动保存的内容，不受内容屏蔽规则影响。
+      items.add(album);
     }
 
     var total = 0;

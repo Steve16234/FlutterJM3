@@ -6,7 +6,9 @@ import 'package:prism_ui/prism_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../core/image_loader.dart';
+import '../core/history_store.dart';
 import '../data/account_models.dart';
+import '../data/models.dart';
 import '../l10n/l10n.dart';
 import '../state/app_state.dart';
 import '../ui/icons/icons.dart';
@@ -14,6 +16,7 @@ import '../ui/page.dart';
 import '../ui/rows.dart';
 import '../ui/section.dart';
 import 'account_albums_screen.dart';
+import 'favorites_screen.dart';
 import 'notifications_screen.dart';
 
 /// 账号页（底栏第三页）。
@@ -89,16 +92,50 @@ class _AccountScreenState extends State<AccountScreen> {
   void _openAlbums(
     String title,
     Future<AccountAlbumPage> Function(int page) loader,
-    String empty,
-  ) {
+    String empty, {
+    bool searchable = false,
+  }) {
     BaseNavigator.push<void>(
       context,
-      AccountAlbumsScreen(title: title, loader: loader, emptyMessage: empty),
+      AccountAlbumsScreen(
+        title: title,
+        loader: loader,
+        emptyMessage: empty,
+        searchable: searchable,
+      ),
     );
   }
 
   void _openNotifications() {
     BaseNavigator.push<void>(context, const NotificationsScreen());
+  }
+
+  /// 本地浏览历史分页：把 [HistoryEntry] 转成列表项，不联网。
+  Future<AccountAlbumPage> _localHistoryPage(int page, {int pageSize = 30}) async {
+    final all = context.read<AppState>().history;
+    final start = (page - 1) * pageSize;
+    final slice = start >= all.length
+        ? const <HistoryEntry>[]
+        : all.skip(start).take(pageSize).toList(growable: false);
+    return AccountAlbumPage(
+      items: <AlbumSummary>[
+        for (final entry in slice)
+          AlbumSummary(
+            id: entry.id,
+            name: entry.name,
+            author: entry.author,
+            description: '',
+            image: '',
+            categoryTitle: '',
+            categorySubTitle: '',
+            updateAt: entry.viewedAt ~/ 1000,
+            addDate: '',
+            tags: entry.tags,
+          ),
+      ],
+      page: page,
+      total: all.length,
+    );
   }
 
   /// 退出登录：破坏性动作，先确认再走 [AppState.logout]。
@@ -246,6 +283,24 @@ class _AccountScreenState extends State<AccountScreen> {
               .of(context)
               .copyWith(color: scheme.onSurfaceVariant),
         ),
+        // 浏览历史是本地功能：没账户也能看（不联网、不上传）。
+        // 入口常驻——即使还没有记录也要能看到，否则用户根本不知道有这个功能
+        // （点进去是「还没有浏览记录」的空态）。
+        const SizedBox(height: 32),
+        SectionCard(
+          children: <Widget>[
+            NavigationRow(
+              glyph: AppGlyphs.clock,
+              title: context.l10n.watchHistory,
+              onPressed: () => _openAlbums(
+                context.l10n.watchHistory,
+                (page) => _localHistoryPage(page),
+                context.l10n.historyEmpty,
+                searchable: true,
+              ),
+            ),
+          ],
+        ),
       ],
     );
   }
@@ -302,10 +357,9 @@ class _AccountScreenState extends State<AccountScreen> {
             NavigationRow(
               glyph: AppGlyphs.heart,
               title: context.l10n.myFavorites,
-              onPressed: () => _openAlbums(
-                context.l10n.myFavorites,
-                (page) => app.client.favorites(page: page),
-                context.l10n.favoritesEmpty,
+              onPressed: () => BaseNavigator.push<void>(
+                context,
+                const FavoritesScreen(),
               ),
             ),
             NavigationRow(
@@ -313,8 +367,10 @@ class _AccountScreenState extends State<AccountScreen> {
               title: context.l10n.watchHistory,
               onPressed: () => _openAlbums(
                 context.l10n.watchHistory,
-                (page) => app.client.watchList(page: page),
+                // 本地浏览历史：未登录也能看，不联网。
+                (page) => _localHistoryPage(page),
                 context.l10n.historyEmpty,
+                searchable: true,
               ),
             ),
             NavigationRow(

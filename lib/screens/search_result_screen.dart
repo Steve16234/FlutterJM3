@@ -3,7 +3,9 @@ import 'package:prism_ui/prism_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../data/models.dart';
+import '../core/album_layout.dart';
 import '../state/app_state.dart';
+import '../ui/album_layout_toggle.dart';
 import '../ui/icons/icons.dart';
 import '../ui/page.dart';
 import '../ui/search_field.dart';
@@ -81,11 +83,15 @@ class _SearchResultScreenState extends State<SearchResultScreen> {
     final keyword = _keyword;
     final next = _page + 1;
     try {
-      final json = await context.read<AppState>().client.search(keyword, page: next);
+      final client = context.read<AppState>().client;
+      final json = await client.search(keyword, page: next);
       if (!mounted || keyword != _keyword) return;
       final result = PagedAlbums.fromJson(json, page: next);
+      // 补拉详情标签后按真实标签过滤，命中屏蔽词的直接不展示。
+      final visible = await client.filterWithDetailTags(result.items);
+      if (!mounted || keyword != _keyword) return;
       setState(() {
-        _items.addAll(result.items);
+        _items.addAll(visible);
         _page = next;
         _hasMore = result.items.isNotEmpty &&
             (result.total <= 0 || _items.length < result.total);
@@ -121,6 +127,7 @@ class _SearchResultScreenState extends State<SearchResultScreen> {
       title: context.l10n.searchTitle,
       loading: _refreshing,
       showBack: true,
+      actions: <JmBarAction>[albumLayoutToggleAction(context)],
       bottom: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
         child: JmSearchField(
@@ -135,7 +142,9 @@ class _SearchResultScreenState extends State<SearchResultScreen> {
   }
 
   Widget _body(String imgHost) {
-    if (_items.isEmpty) {
+    // 屏蔽规则可能在结果加载之后才添加，展示时再过滤一遍缓存结果。
+    final visible = filterBlockedAlbums(_items);
+    if (visible.isEmpty) {
       if (_loading) return JmLoading(label: context.l10n.searching);
       if (_error != null) return JmError(message: _error!, onRetry: _refresh);
       return NullStatus(
@@ -143,6 +152,9 @@ class _SearchResultScreenState extends State<SearchResultScreen> {
         description: context.l10n.searchTryOther,
         illustration: Illustration.search,
       );
+    }
+    if (currentAlbumLayout(context) == AlbumLayout.grid) {
+      return _grid(visible);
     }
     return PrismListView(
       controller: _controller,
@@ -153,9 +165,9 @@ class _SearchResultScreenState extends State<SearchResultScreen> {
         24 + context.bottomInset,
       ),
       gap: 8,
-      itemCount: _items.length + (_hasMore || _loading ? 1 : 0),
+      itemCount: visible.length + (_hasMore || _loading ? 1 : 0),
       itemBuilder: (context, index) {
-        if (index == _items.length) {
+        if (index == visible.length) {
           if (_loading) {
             return const Padding(
               padding: EdgeInsets.symmetric(vertical: 20),
@@ -176,8 +188,57 @@ class _SearchResultScreenState extends State<SearchResultScreen> {
           }
           return const SizedBox.shrink();
         }
-        return OpenableAlbumListTile(album: _items[index], imgHost: imgHost);
+        return OpenableAlbumListTile(album: visible[index], imgHost: imgHost);
       },
+    );
+  }
+
+  Widget _grid(List<AlbumSummary> visible) {
+    final imgHost = context.read<AppState>().imgHost;
+    return CustomScrollView(
+      controller: _controller,
+      slivers: <Widget>[
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            context.appBarInset + 4,
+            16,
+            24 + context.bottomInset,
+          ),
+          sliver: SliverGrid(
+            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+              maxCrossAxisExtent: 190,
+              mainAxisSpacing: 12,
+              crossAxisSpacing: 12,
+              childAspectRatio: 0.52,
+            ),
+            delegate: SliverChildBuilderDelegate(
+              (context, index) {
+                if (index == visible.length) {
+                  if (_loading) {
+                    return const Center(child: ActivityIndicator(size: 22));
+                  }
+                  if (_error != null) {
+                    return Center(
+                      child: TextButton.icon(
+                        onPressed: _refresh,
+                        icon: GlyphIcon(AppGlyphs.refresh, size: 18),
+                        label: Text(context.l10n.loadFailedRetry),
+                      ),
+                    );
+                  }
+                  return const SizedBox.shrink();
+                }
+                return OpenableAlbumCard(
+                  album: visible[index],
+                  imgHost: imgHost,
+                );
+              },
+              childCount: visible.length + (_hasMore || _loading ? 1 : 0),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

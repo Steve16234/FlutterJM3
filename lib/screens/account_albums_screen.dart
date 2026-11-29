@@ -4,10 +4,14 @@ import 'package:provider/provider.dart';
 
 import '../data/account_models.dart';
 import '../l10n/l10n.dart';
+import '../core/album_layout.dart';
+import '../core/album_search.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
+import '../ui/album_layout_toggle.dart';
 import '../ui/icons/icons.dart';
 import '../ui/page.dart';
+import '../ui/search_field.dart';
 import '../ui/states.dart';
 import '../widgets/openable_album.dart';
 
@@ -24,6 +28,7 @@ class AccountAlbumsScreen extends StatefulWidget {
     required this.title,
     required this.loader,
     this.emptyMessage,
+    this.searchable = false,
   });
 
   final String title;
@@ -32,6 +37,9 @@ class AccountAlbumsScreen extends StatefulWidget {
   /// 空列表时的提示；`null` 时用 [JmStrings.emptyHere]。
   final String? emptyMessage;
 
+  /// 是否在顶部提供本地搜索（标题 / 标签）。浏览历史用它。
+  final bool searchable;
+
   @override
   State<AccountAlbumsScreen> createState() => _AccountAlbumsScreenState();
 }
@@ -39,6 +47,7 @@ class AccountAlbumsScreen extends StatefulWidget {
 class _AccountAlbumsScreenState extends State<AccountAlbumsScreen> {
   final ScrollController _controller = ScrollController();
   final List<AlbumSummary> _items = <AlbumSummary>[];
+  final TextEditingController _query = TextEditingController();
 
   /// 已有数据时的「刷新中」：只点亮 bar 底部的进度条，不把列表换成加载态。
   final ValueNotifier<bool> _refreshing = ValueNotifier<bool>(false);
@@ -53,13 +62,18 @@ class _AccountAlbumsScreenState extends State<AccountAlbumsScreen> {
   void initState() {
     super.initState();
     _controller.addListener(_onScroll);
+    _query.addListener(_onQueryChanged);
     _load(refresh: true);
   }
+
+  void _onQueryChanged() => setState(() {});
 
   @override
   void dispose() {
     _controller.removeListener(_onScroll);
     _controller.dispose();
+    _query.removeListener(_onQueryChanged);
+    _query.dispose();
     _refreshing.dispose();
     super.dispose();
   }
@@ -129,18 +143,32 @@ class _AccountAlbumsScreenState extends State<AccountAlbumsScreen> {
       title: widget.title,
       loading: _refreshing,
       actions: <JmBarAction>[
+        albumLayoutToggleAction(context),
         JmBarAction(
           glyph: AppGlyphs.refresh,
           tooltip: context.l10n.refresh,
           onPressed: () => _load(refresh: true),
         ),
       ],
+      bottom: widget.searchable
+          ? Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              child: JmSearchField(
+                controller: _query,
+                hint: context.l10n.searchInList,
+                onClear: () => _query.clear(),
+              ),
+            )
+          : null,
       body: _buildBody(imgHost),
     );
   }
 
   Widget _buildBody(String imgHost) {
-    if (_items.isEmpty) {
+    // 收藏 / 历史 / 关注是用户主动保存的内容，不受内容屏蔽规则影响；
+    // 但本地搜索（标题 / 标签）要在这里生效。
+    final visible = filterAlbumsByQuery(_items, _query.text);
+    if (visible.isEmpty) {
       if (_loading) return const JmLoading();
       if (_error != null) {
         return JmError(
@@ -149,6 +177,32 @@ class _AccountAlbumsScreenState extends State<AccountAlbumsScreen> {
         );
       }
       return JmEmpty(message: widget.emptyMessage ?? context.l10n.emptyHere);
+    }
+
+    if (currentAlbumLayout(context) == AlbumLayout.list) {
+      return PrismListView(
+        controller: _controller,
+        padding: EdgeInsets.fromLTRB(
+          16,
+          context.appBarInset + 4,
+          16,
+          24 + context.bottomInset,
+        ),
+        gap: 8,
+        itemCount: visible.length + (_more ? 1 : 0),
+        itemBuilder: (context, index) {
+          if (index >= visible.length) {
+            return const Padding(
+              padding: EdgeInsets.symmetric(vertical: 20),
+              child: Center(child: ActivityIndicator(size: 22)),
+            );
+          }
+          return OpenableAlbumListTile(
+            album: visible[index],
+            imgHost: imgHost,
+          );
+        },
+      );
     }
 
     return CustomScrollView(
@@ -173,15 +227,15 @@ class _AccountAlbumsScreenState extends State<AccountAlbumsScreen> {
             delegate: SliverChildBuilderDelegate(
               (context, index) {
                 // 尾项 = 「还在加载下一页」的转圈格子（原来也是这么做的）。
-                if (index >= _items.length) {
+                if (index >= visible.length) {
                   return const Center(child: ActivityIndicator(size: 22));
                 }
                 return OpenableAlbumCard(
-                  album: _items[index],
+                  album: visible[index],
                   imgHost: imgHost,
                 );
               },
-              childCount: _items.length + (_more ? 1 : 0),
+              childCount: visible.length + (_more ? 1 : 0),
             ),
           ),
         ),

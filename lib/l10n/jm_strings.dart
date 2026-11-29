@@ -56,6 +56,7 @@ class JmStrings {
   String get retry => _v('retry');
   String get loading => _v('loading');
   String get cancel => _v('cancel');
+  String get add => _v('add');
   String get confirm => _v('confirm');
   String get close => _v('close');
   String get back => _v('back');
@@ -108,6 +109,80 @@ class JmStrings {
   String get settingsDisclaimerBody => _v('settingsDisclaimerBody');
   String get settingsLanguage => _v('settingsLanguage');
 
+  // 内容屏蔽
+  String get settingsBlock => _v('settingsBlock');
+  String get settingsBlockSubtitle => _v('settingsBlockSubtitle');
+  String get blockTags => _v('blockTags');
+  String get blockAuthors => _v('blockAuthors');
+  String get blockTagHint => _v('blockTagHint');
+  String get blockAuthorHint => _v('blockAuthorHint');
+  String get blockAddTag => _v('blockAddTag');
+  String get blockAddAuthor => _v('blockAddAuthor');
+  String get blockEmptyTags => _v('blockEmptyTags');
+  String get blockEmptyAuthors => _v('blockEmptyAuthors');
+  String get blockActionTag => _v('blockActionTag');
+  String get blockActionAuthor => _v('blockActionAuthor');
+  String get blockAdded => _v('blockAdded');
+  String get blockRemoved => _v('blockRemoved');
+  String get blockContentHidden => _v('blockContentHidden');
+  String get blockContentHiddenBody => _v('blockContentHiddenBody');
+  String get blockDirectAskTitle => _v('blockDirectAskTitle');
+  String blockDirectAskBody(String name, String matched) => _v('blockDirectAskBody')
+      .replaceAll('{name}', name)
+      .replaceAll('{matched}', matched);
+  String get blockDirectContinue => _v('blockDirectContinue');
+
+  // ------------------------------------------------------------ 本地收藏分组
+
+  String get folderAll => _v('folderAll');
+  String get folderUngrouped => _v('folderUngrouped');
+  String get folderManage => _v('folderManage');
+  String get folderNew => _v('folderNew');
+  String get folderNameHint => _v('folderNameHint');
+  String get folderRename => _v('folderRename');
+  String get folderDelete => _v('folderDelete');
+  String get folderDeleteConfirm => _v('folderDeleteConfirm');
+  String get folderMoveTo => _v('folderMoveTo');
+  String get folderRemoveFrom => _v('folderRemoveFrom');
+  String get folderEmpty => _v('folderEmpty');
+  String get folderNoneYet => _v('folderNoneYet');
+  String get folderCreated => _v('folderCreated');
+  String get folderDeleted => _v('folderDeleted');
+  String get folderRenamed => _v('folderRenamed');
+  String get favoriteSync => _v('favoriteSync');
+  String get favoriteSyncing => _v('favoriteSyncing');
+  String get favoriteSyncNone => _v('favoriteSyncNone');
+  String favoriteSyncDone(String count) =>
+      _v('favoriteSyncDone').replaceAll('{count}', count);
+  String favoriteSyncFailed(String error) =>
+      _v('favoriteSyncFailed').replaceAll('{error}', error);
+  String get searchInList => _v('searchInList');
+  String get historyCleared => _v('historyCleared');
+
+  // ------------------------------------------------------------ 应用更新
+
+  String get settingsCheckUpdate => _v('settingsCheckUpdate');
+  String settingsCurrentVersion(String version) =>
+      _v('settingsCurrentVersion').replaceAll('{version}', version);
+  String get settingsGitHub => _v('settingsGitHub');
+  String get updateNone => _v('updateNone');
+  String updateFoundTitle(String version) =>
+      _v('updateFoundTitle').replaceAll('{version}', version);
+  String get updateDownload => _v('updateDownload');
+  String get updateLater => _v('updateLater');
+  String get updateDownloadStarted => _v('updateDownloadStarted');
+  String updateDownloadFailed(String error) =>
+      _v('updateDownloadFailed').replaceAll('{error}', error);
+  String updateCheckFailed(String error) =>
+      _v('updateCheckFailed').replaceAll('{error}', error);
+  String get updateChecking => _v('updateChecking');
+  String get updateInstalling => _v('updateInstalling');
+  String get updateInstallBlocked => _v('updateInstallBlocked');
+  String get blockClearAll => _v('blockClearAll');
+  String get blockClearConfirm => _v('blockClearConfirm');
+  String blockAddedName(String name) =>
+      _v('blockAddedName').replaceAll('{name}', name);
+
   String cacheStats(String disk, String memory) => _v('cacheStats')
       .replaceAll('{disk}', disk)
       .replaceAll('{memory}', memory);
@@ -153,6 +228,8 @@ class JmStrings {
   String get loadFailedRetry => _v('loadFailedRetry');
   String get errorHint => _v('errorHint');
   String get scrollToTop => _v('scrollToTop');
+  String get switchToGrid => _v('switchToGrid');
+  String get switchToList => _v('switchToList');
   String loadFailedRetryErr(String error) =>
       _v('loadFailedRetryErr').replaceAll('{error}', error);
 
@@ -356,6 +433,7 @@ class JmStrings {
   String get sectionRelated => _v('sectionRelated');
   String get loginFirst => _v('loginFirst');
   String get favoriteAdded => _v('favoriteAdded');
+  String get favoriteRemoved => _v('favoriteRemoved');
   String get trackAdded => _v('trackAdded');
   String get trackRemoved => _v('trackRemoved');
   String get wholeAlbum => _v('wholeAlbum');
@@ -380,6 +458,7 @@ const Map<String, String> _zhHans = <String, String>{
   'retry': '重试',
   'loading': '加载中',
   'cancel': '取消',
+  'add': '添加',
   'confirm': '确定',
   'close': '关闭',
   'back': '返回',
@@ -399,8 +478,8 @@ const Map<String, String> _zhHans = <String, String>{
   'themeLight': '浅色',
   'themeDark': '深色',
   'settingsLowPerf': '低性能模式',
-  'settingsLowPerfSubtitle': '关闭液态玻璃特效；设备不支持 shader 或耗电时可开启',
-  'lowPerfOn': '已开启低性能模式，液态玻璃特效已关闭',
+  'settingsLowPerfSubtitle': '切换至省电玻璃档：关闭色散与局部磨砂，更流畅、不易发热',
+  'lowPerfOn': '已开启低性能模式，液态玻璃切换为省电档',
   'settingsLines': '线路',
   'settingsCurrentLine': '当前线路',
   'settingsNotConnected': '尚未连接',
@@ -427,6 +506,63 @@ const Map<String, String> _zhHans = <String, String>{
   'settingsDisclaimerTitle': '内容声明',
   'settingsDisclaimerBody': '本应用仅用于技术演示，数据来自第三方公开网关，内容版权归原作者所有。',
   'settingsLanguage': '语言',
+  'settingsBlock': '内容屏蔽',
+  'settingsBlockSubtitle': '隐藏含指定标签或作者的作品',
+  'blockTags': '屏蔽标签',
+  'blockAuthors': '屏蔽作者',
+  'blockTagHint': '含这些标签的作品将不展示',
+  'blockAuthorHint': '这些作者的作品将不展示',
+  'blockAddTag': '添加标签',
+  'blockAddAuthor': '添加作者',
+  'blockEmptyTags': '还没有屏蔽任何标签',
+  'blockEmptyAuthors': '还没有屏蔽任何作者',
+  'blockActionTag': '屏蔽此标签',
+  'blockActionAuthor': '屏蔽此作者',
+  'blockAdded': '已加入屏蔽列表',
+  'blockRemoved': '已从屏蔽列表移除',
+  'blockContentHidden': '作品已屏蔽',
+  'blockContentHiddenBody': '该作品命中了你的内容屏蔽规则，不加载内容',
+  'blockDirectAskTitle': '这部作品命中了屏蔽规则',
+  'blockDirectAskBody': '「{name}」命中了屏蔽词「{matched}」。你是主动输入号码打开它的，仍要查看吗？',
+  'blockDirectContinue': '仍然查看',
+  'folderAll': '全部',
+  'folderUngrouped': '未分组',
+  'folderManage': '分组管理',
+  'folderNew': '新建分组',
+  'folderNameHint': '分组名称',
+  'folderRename': '重命名',
+  'folderDelete': '删除分组',
+  'folderDeleteConfirm': '删除这个分组？组内作品会回到「未分组」，收藏本身不受影响。',
+  'folderMoveTo': '移动到分组',
+  'folderRemoveFrom': '移出分组',
+  'folderEmpty': '这个分组还没有作品',
+  'folderNoneYet': '还没有自定义分组',
+  'folderCreated': '已创建分组',
+  'folderDeleted': '已删除分组',
+  'folderRenamed': '已重命名',
+  'favoriteSync': '同步到云端',
+  'favoriteSyncing': '正在同步…',
+  'favoriteSyncNone': '没有需要同步的收藏',
+  'favoriteSyncDone': '已同步 {count} 部到云端',
+  'favoriteSyncFailed': '同步失败：{error}',
+  'searchInList': '搜索标题或标签',
+  'historyCleared': '已清空浏览历史',
+  'settingsCheckUpdate': '检查更新',
+  'settingsCurrentVersion': '当前版本 {version}',
+  'settingsGitHub': 'GitHub 开源地址',
+  'updateNone': '已是最新版本',
+  'updateFoundTitle': '发现新版本 {version}',
+  'updateDownload': '下载更新',
+  'updateLater': '稍后',
+  'updateDownloadStarted': '已开始下载，通知栏可查看进度',
+  'updateDownloadFailed': '下载失败：{error}',
+  'updateCheckFailed': '检查更新失败：{error}',
+  'updateChecking': '正在检查更新…',
+  'updateInstalling': '下载完成，正在打开安装器',
+  'updateInstallBlocked': '如果没弹出安装界面，请到系统设置里允许本应用安装未知应用',
+  'blockClearAll': '清空全部',
+  'blockClearConfirm': '确定清空这条屏蔽列表吗？',
+  'blockAddedName': '已屏蔽：{name}',
   'homeLatest': '连载更新',
   'homeWeekly': '每周必看',
   'homeConnecting': '正在连接线路…',
@@ -477,6 +613,7 @@ const Map<String, String> _zhHans = <String, String>{
   'sectionRelated': '相关推荐',
   'loginFirst': '请先在底栏「登录」页登录',
   'favoriteAdded': '已加入收藏',
+  'favoriteRemoved': '已取消收藏',
   'trackAdded': '已关注',
   'trackRemoved': '已取消关注',
   'albumIdCopied': '漫画号已复制：{id}',
@@ -494,6 +631,8 @@ const Map<String, String> _zhHans = <String, String>{
   'loadFailedRetry': '加载失败，点击重试',
   'errorHint': '请检查网络或稍后再试。',
   'scrollToTop': '返回顶部',
+  'switchToGrid': '切换为网格',
+  'switchToList': '切换为列表',
   'loadFailedRetryErr': '加载失败，点击重试：{error}',
   'libraryCategories': '分类',
   'libraryRandom': '随机推荐',
@@ -611,6 +750,7 @@ const Map<String, String> _zhHant = <String, String>{
   'retry': '重試',
   'loading': '載入中',
   'cancel': '取消',
+  'add': '新增',
   'confirm': '確定',
   'close': '關閉',
   'back': '返回',
@@ -630,8 +770,8 @@ const Map<String, String> _zhHant = <String, String>{
   'themeLight': '淺色',
   'themeDark': '深色',
   'settingsLowPerf': '低效能模式',
-  'settingsLowPerfSubtitle': '關閉液態玻璃特效；裝置不支援 shader 或耗電時可開啟',
-  'lowPerfOn': '已開啟低效能模式，液態玻璃特效已關閉',
+  'settingsLowPerfSubtitle': '切換至省電玻璃檔：關閉色散與局部磨砂，更流暢、不易發熱',
+  'lowPerfOn': '已開啟低效能模式，液態玻璃切換為省電檔',
   'settingsLines': '線路',
   'settingsCurrentLine': '目前線路',
   'settingsNotConnected': '尚未連線',
@@ -658,6 +798,50 @@ const Map<String, String> _zhHant = <String, String>{
   'settingsDisclaimerTitle': '內容聲明',
   'settingsDisclaimerBody': '本應用僅供技術演示，資料來自第三方公開閘道，內容版權歸原作者所有。',
   'settingsLanguage': '語言',
+  'settingsBlock': '內容屏蔽',
+  'settingsBlockSubtitle': '隱藏含指定標籤或作者的作品',
+  'blockTags': '屏蔽標籤',
+  'blockAuthors': '屏蔽作者',
+  'blockTagHint': '含這些標籤的作品將不展示',
+  'blockAuthorHint': '這些作者的作品將不展示',
+  'blockAddTag': '新增標籤',
+  'blockAddAuthor': '新增作者',
+  'blockEmptyTags': '還沒有屏蔽任何標籤',
+  'blockEmptyAuthors': '還沒有屏蔽任何作者',
+  'blockActionTag': '屏蔽此標籤',
+  'blockActionAuthor': '屏蔽此作者',
+  'blockAdded': '已加入屏蔽列表',
+  'blockRemoved': '已從屏蔽列表移除',
+  'blockContentHidden': '作品已屏蔽',
+  'blockContentHiddenBody': '該作品命中了你的內容屏蔽規則，不載入內容',
+  'blockDirectAskTitle': '這部作品命中了屏蔽規則',
+  'blockDirectAskBody': '「{name}」命中了屏蔽詞「{matched}」。你是主動輸入號碼打開它的，仍要查看嗎？',
+  'blockDirectContinue': '仍然查看',
+  'folderAll': '全部',
+  'folderUngrouped': '未分組',
+  'folderManage': '分組管理',
+  'folderNew': '新增分組',
+  'folderNameHint': '分組名稱',
+  'folderRename': '重新命名',
+  'folderDelete': '刪除分組',
+  'folderDeleteConfirm': '刪除這個分組？組內作品會回到「未分組」，收藏本身不受影響。',
+  'folderMoveTo': '移動到分組',
+  'folderRemoveFrom': '移出分組',
+  'folderEmpty': '這個分組還沒有作品',
+  'folderNoneYet': '還沒有自訂分組',
+  'folderCreated': '已建立分組',
+  'folderDeleted': '已刪除分組',
+  'folderRenamed': '已重新命名',
+  'favoriteSync': '同步到雲端',
+  'favoriteSyncing': '正在同步…',
+  'favoriteSyncNone': '沒有需要同步的收藏',
+  'favoriteSyncDone': '已同步 {count} 部到雲端',
+  'favoriteSyncFailed': '同步失敗：{error}',
+  'searchInList': '搜尋標題或標籤',
+  'historyCleared': '已清空瀏覽歷史',
+  'blockClearAll': '清空全部',
+  'blockClearConfirm': '確定清空這條屏蔽列表嗎？',
+  'blockAddedName': '已屏蔽：{name}',
   'homeLatest': '連載更新',
   'homeWeekly': '每週必看',
   'homeConnecting': '正在連線線路…',
@@ -708,6 +892,7 @@ const Map<String, String> _zhHant = <String, String>{
   'sectionRelated': '相關推薦',
   'loginFirst': '請先在底欄「登入」頁登入',
   'favoriteAdded': '已加入收藏',
+  'favoriteRemoved': '已取消收藏',
   'trackAdded': '已關注',
   'trackRemoved': '已取消關注',
   'albumIdCopied': '漫畫號已複製：{id}',
@@ -725,6 +910,8 @@ const Map<String, String> _zhHant = <String, String>{
   'loadFailedRetry': '載入失敗，點擊重試',
   'errorHint': '請檢查網路或稍後再試。',
   'scrollToTop': '返回頂部',
+  'switchToGrid': '切換為網格',
+  'switchToList': '切換為列表',
   'loadFailedRetryErr': '載入失敗，點擊重試：{error}',
   'libraryCategories': '分類',
   'libraryRandom': '隨機推薦',
@@ -842,6 +1029,7 @@ const Map<String, String> _en = <String, String>{
   'retry': 'Retry',
   'loading': 'Loading',
   'cancel': 'Cancel',
+  'add': 'Add',
   'confirm': 'OK',
   'close': 'Close',
   'back': 'Back',
@@ -862,9 +1050,9 @@ const Map<String, String> _en = <String, String>{
   'themeDark': 'Dark',
   'settingsLowPerf': 'Low performance mode',
   'settingsLowPerfSubtitle':
-      'Turns off liquid glass effects. Enable it if the device has no shader '
-          'support or the battery matters more',
-  'lowPerfOn': 'Low performance mode on, liquid glass disabled',
+      'Battery saver glass: turns off dispersion and local frost for smoother, '
+          'cooler rendering',
+  'lowPerfOn': 'Low performance mode on, glass switched to battery saver tier',
   'settingsLines': 'Endpoints',
   'settingsCurrentLine': 'Current endpoint',
   'settingsNotConnected': 'Not connected',
@@ -898,6 +1086,43 @@ const Map<String, String> _en = <String, String>{
       'This app is a technical demo. Data comes from third-party public '
           'gateways and all content remains the property of its authors.',
   'settingsLanguage': 'Language',
+  'settingsBlock': 'Content block',
+  'settingsBlockSubtitle': 'Hide works with blocked tags or authors',
+  'blockTags': 'Blocked tags',
+  'blockAuthors': 'Blocked authors',
+  'blockTagHint': 'Works with these tags will be hidden',
+  'blockAuthorHint': 'Works by these authors will be hidden',
+  'blockAddTag': 'Add tag',
+  'blockAddAuthor': 'Add author',
+  'blockEmptyTags': 'No blocked tags yet',
+  'blockEmptyAuthors': 'No blocked authors yet',
+  'blockActionTag': 'Block this tag',
+  'blockActionAuthor': 'Block this author',
+  'blockAdded': 'Added to block list',
+  'blockRemoved': 'Removed from block list',
+  'blockContentHidden': 'Work blocked',
+  'blockContentHiddenBody': 'This work matches your content block rules and will not be loaded',
+  'blockDirectAskTitle': 'This work matches your block rules',
+  'blockDirectAskBody': '"{name}" matched the blocked term "{matched}". You opened it by entering its number directly. Still view it?',
+  'blockDirectContinue': 'View anyway',
+  'folderAll': 'All',
+  'folderUngrouped': 'Ungrouped',
+  'folderManage': 'Manage folders',
+  'folderNew': 'New folder',
+  'folderNameHint': 'Folder name',
+  'folderRename': 'Rename',
+  'folderDelete': 'Delete folder',
+  'folderDeleteConfirm': 'Delete this folder? Its items return to "Ungrouped"; your favorites stay intact.',
+  'folderMoveTo': 'Move to folder',
+  'folderRemoveFrom': 'Remove from folder',
+  'folderEmpty': 'No items in this folder yet',
+  'folderNoneYet': 'No custom folders yet',
+  'folderCreated': 'Folder created',
+  'folderDeleted': 'Folder deleted',
+  'folderRenamed': 'Renamed',
+  'blockClearAll': 'Clear all',
+  'blockClearConfirm': 'Clear this block list?',
+  'blockAddedName': 'Blocked: {name}',
   'homeLatest': 'Latest updates',
   'homeWeekly': 'Weekly picks',
   'homeConnecting': 'Connecting to endpoint…',
@@ -966,6 +1191,8 @@ const Map<String, String> _en = <String, String>{
   'loadFailedRetry': 'Failed to load, tap to retry',
   'errorHint': 'Check your network and try again.',
   'scrollToTop': 'Back to top',
+  'switchToGrid': 'Grid view',
+  'switchToList': 'List view',
   'loadFailedRetryErr': 'Failed to load, tap to retry: {error}',
   'libraryCategories': 'Categories',
   'libraryRandom': 'Random picks',
@@ -1083,6 +1310,7 @@ const Map<String, String> _ja = <String, String>{
   'retry': '再試行',
   'loading': '読み込み中',
   'cancel': 'キャンセル',
+  'add': '追加',
   'confirm': 'OK',
   'close': '閉じる',
   'back': '戻る',
@@ -1103,9 +1331,8 @@ const Map<String, String> _ja = <String, String>{
   'themeDark': 'ダーク',
   'settingsLowPerf': '低パフォーマンスモード',
   'settingsLowPerfSubtitle':
-      'リキッドグラス効果をオフにします。シェーダー非対応の端末やバッテリーを'
-          '節約したいときに',
-  'lowPerfOn': '低パフォーマンスモードをオン、リキッドグラスをオフにしました',
+      '省電力グラスに切り替え：色分散とローカルフロストをオフにし、より滑らかで発熱しにくくします',
+  'lowPerfOn': '低パフォーマンスモードをオン、グラスを省電力モードに切り替えました',
   'settingsLines': '回線',
   'settingsCurrentLine': '現在の回線',
   'settingsNotConnected': '未接続',
@@ -1133,6 +1360,43 @@ const Map<String, String> _ja = <String, String>{
   'settingsDisclaimerBody': '本アプリは技術デモです。データは第三者の公開ゲートウェイから取得しており、'
       'コンテンツの著作権は原作者に帰属します。',
   'settingsLanguage': '言語',
+  'settingsBlock': 'コンテンツブロック',
+  'settingsBlockSubtitle': '指定したタグや作者の作品を非表示にします',
+  'blockTags': 'ブロックするタグ',
+  'blockAuthors': 'ブロックする作者',
+  'blockTagHint': 'これらのタグを含む作品は表示されません',
+  'blockAuthorHint': 'これらの作者の作品は表示されません',
+  'blockAddTag': 'タグを追加',
+  'blockAddAuthor': '作者を追加',
+  'blockEmptyTags': 'ブロック中のタグはありません',
+  'blockEmptyAuthors': 'ブロック中の作者はいません',
+  'blockActionTag': 'このタグをブロック',
+  'blockActionAuthor': 'この作者をブロック',
+  'blockAdded': 'ブロックリストに追加しました',
+  'blockRemoved': 'ブロックリストから削除しました',
+  'blockContentHidden': '作品がブロックされています',
+  'blockContentHiddenBody': 'この作品はブロック設定に一致するため読み込みません',
+  'blockDirectAskTitle': 'この作品はブロック設定に一致します',
+  'blockDirectAskBody': '「{name}」はブロック語「{matched}」に一致しました。番号を直接入力して開きましたが、表示しますか？',
+  'blockDirectContinue': 'それでも表示',
+  'folderAll': 'すべて',
+  'folderUngrouped': '未分類',
+  'folderManage': 'フォルダ管理',
+  'folderNew': '新規フォルダ',
+  'folderNameHint': 'フォルダ名',
+  'folderRename': '名前を変更',
+  'folderDelete': 'フォルダを削除',
+  'folderDeleteConfirm': 'このフォルダを削除しますか？中の作品は「未分類」に戻り、お気に入り自体は残ります。',
+  'folderMoveTo': 'フォルダへ移動',
+  'folderRemoveFrom': 'フォルダから外す',
+  'folderEmpty': 'このフォルダにはまだ作品がありません',
+  'folderNoneYet': 'カスタムフォルダはまだありません',
+  'folderCreated': 'フォルダを作成しました',
+  'folderDeleted': 'フォルダを削除しました',
+  'folderRenamed': '名前を変更しました',
+  'blockClearAll': 'すべて消去',
+  'blockClearConfirm': 'このブロックリストを消去しますか？',
+  'blockAddedName': 'ブロックしました：{name}',
   'homeLatest': '連載更新',
   'homeWeekly': '今週の必見',
   'homeConnecting': '回線に接続中…',
@@ -1200,6 +1464,8 @@ const Map<String, String> _ja = <String, String>{
   'loadFailedRetry': '読み込みに失敗しました。タップして再試行',
   'errorHint': 'ネットワークを確認して、しばらくしてから再試行してください。',
   'scrollToTop': 'トップへ戻る',
+  'switchToGrid': 'グリッド表示',
+  'switchToList': 'リスト表示',
   'loadFailedRetryErr': '読み込みに失敗しました。タップして再試行: {error}',
   'libraryCategories': 'カテゴリ',
   'libraryRandom': 'ランダム',

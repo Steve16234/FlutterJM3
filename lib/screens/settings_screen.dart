@@ -6,6 +6,8 @@ import '../core/download_service.dart';
 import '../core/language.dart';
 import '../core/page_cache.dart';
 import '../core/theme_mode.dart';
+import '../core/update_platform.dart';
+import '../core/update_service.dart';
 import '../l10n/l10n.dart';
 import '../l10n/jm_strings.dart';
 import '../state/app_state.dart';
@@ -13,6 +15,7 @@ import '../ui/icons/icons.dart';
 import '../ui/page.dart';
 import '../ui/rows.dart';
 import '../ui/section.dart';
+import 'block_rules_screen.dart';
 
 /// 设置页：主题、语言、线路切换、缓存管理、关于信息。
 ///
@@ -45,6 +48,128 @@ class _SettingsScreenState extends State<SettingsScreen> {
   CacheUsage? _usage;
   bool _busy = false;
   bool _showInGallery = false;
+
+  /// 正在检查更新（避免重复点击）。
+  bool _checkingUpdate = false;
+
+  /// 用于比较的纯版本号（去掉 `+build`）。
+  static String get _versionName {
+    final plus = _appVersion.indexOf('+');
+    return plus >= 0 ? _appVersion.substring(0, plus) : _appVersion;
+  }
+
+  /// 检查更新：优先镜像站查 GitHub Release，失败回落源站。
+  Future<void> _checkUpdate() async {
+    if (_checkingUpdate) return;
+    final banners = BannerHost.maybeOf(context);
+    setState(() => _checkingUpdate = true);
+    banners?.show(context.l10n.updateChecking, level: BannerLevel.info);
+    try {
+      final info = await const UpdateService().checkLatest(
+        currentVersion: _versionName,
+        currentBuild: UpdateService.parseBuildNumber(_appVersion),
+      );
+      if (!mounted) return;
+      if (info == null) {
+        banners?.show(context.l10n.updateNone, level: BannerLevel.success);
+        return;
+      }
+      final accepted = await showFloatingDialog<bool>(
+        context: context,
+        child: AlertDialog(
+          title: context.l10n.updateFoundTitle(info.version),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: Text(context.l10n.updateLater),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: Text(context.l10n.updateDownload),
+            ),
+          ],
+          child: Text(
+            info.notes.trim().isEmpty
+                ? context.l10n.settingsCurrentVersion(_appVersion)
+                : info.notes.trim(),
+          ),
+        ),
+      );
+      if (accepted != true || !mounted) return;
+      await _downloadAndInstall(info);
+    } catch (e) {
+      if (!mounted) return;
+      banners?.show(
+        context.l10n.updateCheckFailed('$e'),
+        level: BannerLevel.error,
+      );
+    } finally {
+      if (mounted) setState(() => _checkingUpdate = false);
+    }
+  }
+
+  /// 下载并安装：优先镜像地址，失败后回落 GitHub 直链。
+  /// 进度由系统下载器显示在通知栏，这里只轮询状态、完成时拉起安装器。
+  Future<void> _downloadAndInstall(UpdateInfo info) async {
+    final banners = BannerHost.maybeOf(context);
+    const platform = UpdatePlatform();
+    try {
+      final id = await platform.download(
+        url: info.mirrorUrl,
+        fileName: info.apkName,
+      );
+      if (id == null) throw const UpdateException('无法创建下载任务');
+      if (!mounted) return;
+      banners?.show(context.l10n.updateDownloadStarted, level: BannerLevel.info);
+
+      final ok = await _waitForDownload(id);
+      if (!mounted) return;
+      if (ok) {
+        banners?.show(context.l10n.updateInstalling, level: BannerLevel.success);
+        await platform.install(id);
+        return;
+      }
+      // 镜像失败：换成 GitHub 直链再试一次。
+      final retryId = await platform.download(
+        url: info.apkUrl,
+        fileName: info.apkName,
+      );
+      if (retryId == null) throw const UpdateException('无法创建下载任务');
+      if (!mounted) return;
+      banners?.show(context.l10n.updateDownloadStarted, level: BannerLevel.info);
+      final retried = await _waitForDownload(retryId);
+      if (!mounted) return;
+      if (retried) {
+        banners?.show(context.l10n.updateInstalling, level: BannerLevel.success);
+        await platform.install(retryId);
+      } else {
+        banners?.show(
+          context.l10n.updateDownloadFailed('下载未完成'),
+          level: BannerLevel.error,
+        );
+      }
+    } on Object catch (e) {
+      if (!mounted) return;
+      banners?.show(
+        context.l10n.updateDownloadFailed('$e'),
+        level: BannerLevel.error,
+      );
+    }
+  }
+
+  /// 轮询下载状态，成功返回 true、失败/超时返回 false。
+  Future<bool> _waitForDownload(int id) async {
+    const platform = UpdatePlatform();
+    // 最多等 20 分钟（大包 + 慢速镜像）。
+    for (var i = 0; i < 1200; i++) {
+      await Future<void>.delayed(const Duration(seconds: 1));
+      final status = await platform.downloadStatus(id);
+      if (status == null) return false;
+      if (status.isSuccess) return true;
+      if (status.isFailure) return false;
+    }
+    return false;
+  }
 
   @override
   void initState() {
@@ -239,11 +364,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 title: strings.settingsLowPerf,
                 subtitle: strings.settingsLowPerfSubtitle,
                 trailing: Switch(
-                  // 语义反转：开关是「低性能模式」，打开=关闭玻璃。
+                  // 低性能模式开 → 省电档；关 → 完整档。
                   value: !app.liquidGlass,
                   semanticLabel: strings.settingsLowPerf,
                   onChanged: (value) {
-                    // 低性能模式开 → 关玻璃；关 → 开玻璃。
+                    // 低性能模式开 → 切省电档；关 → 切回完整档。
                     app.setLiquidGlass(!value);
                     if (value) {
                       BannerHost.maybeOf(context)?.show(
@@ -252,6 +377,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       );
                     }
                   },
+                ),
+              ),
+              NavigationRow(
+                glyph: AppGlyphs.block,
+                title: strings.settingsBlock,
+                subtitle: strings.settingsBlockSubtitle,
+                onPressed: () => Navigator.of(context).push(
+                  CardPageRoute<void>(
+                    builder: (_) => const BlockRulesScreen(),
+                  ),
                 ),
               ),
             ],
@@ -334,6 +469,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
           SectionCard(
             children: <Widget>[
               ValueRow(title: strings.settingsVersion, value: _appVersion),
+              SettingRow(
+                glyph: AppGlyphs.refresh,
+                title: strings.settingsCheckUpdate,
+                subtitle: strings.settingsCurrentVersion(_appVersion),
+                onPressed: _checkingUpdate ? null : _checkUpdate,
+              ),
+              SettingRow(
+                glyph: AppGlyphs.link,
+                title: strings.settingsGitHub,
+                subtitle: UpdateService.repoUrl,
+                onPressed: () => const UpdatePlatform().openUrl(
+                  UpdateService.repoUrl,
+                ),
+              ),
               SettingRow(
                 glyph: AppGlyphs.link,
                 title: strings.settingsImageCdn,

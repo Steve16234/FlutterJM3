@@ -131,16 +131,37 @@ class _HomeScreenState extends State<HomeScreen>
       client.serialization(),
     ]);
 
+    // 列表 / 推荐接口不下发 tags，补拉详情标签后再按屏蔽规则过滤，
+    // 否则「标签命中但标题没写」的作品会漏到首页。
+    final sections = <PromoteSection>[];
+    for (final raw in (results[0] as List).whereType<Map>()) {
+      final section = PromoteSection.fromJson(raw.cast<String, dynamic>());
+      sections.add(
+        PromoteSection(
+          id: section.id,
+          title: section.title,
+          filterValue: section.filterValue,
+          items: await client.filterWithDetailTags(section.items),
+        ),
+      );
+    }
+
+    final latest = await client.filterWithDetailTags(
+      parseAlbumList(results[1] as List),
+    );
+    final serializationRaw = PagedAlbums.fromJson(
+      results[2] as Map<String, dynamic>,
+    );
+    final serialization = PagedAlbums(
+      items: await client.filterWithDetailTags(serializationRaw.items),
+      total: serializationRaw.total,
+      page: serializationRaw.page,
+    );
+
     final data = _HomeData(
-      sections: (results[0] as List)
-          .whereType<Map>()
-          .map((e) => PromoteSection.fromJson(e.cast<String, dynamic>()))
-          .toList(),
-      latest: (results[1] as List)
-          .whereType<Map>()
-          .map((e) => AlbumSummary.fromJson(e.cast<String, dynamic>()))
-          .toList(),
-      serialization: PagedAlbums.fromJson(results[2] as Map<String, dynamic>),
+      sections: sections,
+      latest: latest,
+      serialization: serialization,
     );
     _data = data;
     return data;
@@ -185,10 +206,7 @@ class _HomeScreenState extends State<HomeScreen>
         loader: (page) async {
           final list = await context.read<AppState>().client.latest(page: page);
           return PagedAlbums(
-            items: list
-                .whereType<Map>()
-                .map((e) => AlbumSummary.fromJson(e.cast<String, dynamic>()))
-                .toList(),
+            items: parseAlbumList(list),
             // 该接口不给 total，用「本页是否为空」判断到底（见 PagedAlbumScreen）。
             total: 0,
             page: page,
@@ -214,10 +232,7 @@ class _HomeScreenState extends State<HomeScreen>
             page: page,
           );
           return PagedAlbums(
-            items: list
-                .whereType<Map>()
-                .map((e) => AlbumSummary.fromJson(e.cast<String, dynamic>()))
-                .toList(),
+            items: parseAlbumList(list),
             total: 0,
             page: page,
           );
@@ -373,6 +388,20 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   Widget _content(_HomeData data, String imgHost) {
+    // 屏蔽规则可能在数据加载之后才添加（首页 KeepAlive 会长期持有缓存），
+    // 所以这里按当前规则再过滤一次，保证加规则后立刻看不到命中作品。
+    final sections = data.sections
+        .map(
+          (s) => PromoteSection(
+            id: s.id,
+            title: s.title,
+            filterValue: s.filterValue,
+            items: filterBlockedAlbums(s.items),
+          ),
+        )
+        .toList(growable: false);
+    final latest = filterBlockedAlbums(data.latest);
+    final serialization = filterBlockedAlbums(data.serialization.items);
     return CustomScrollView(
       controller: _feedController,
       slivers: <Widget>[
@@ -381,9 +410,9 @@ class _HomeScreenState extends State<HomeScreen>
         const SliverToBoxAdapter(
           child: SizedBox(height: _searchOverlayHeight),
         ),
-        for (final section in data.sections)
+        for (final section in sections)
           if (section.items.isNotEmpty) _promoteSection(section, imgHost),
-        if (data.latest.isNotEmpty) ...<Widget>[
+        if (latest.isNotEmpty) ...<Widget>[
           SliverToBoxAdapter(
             child: SectionHeader(
               title: context.l10n.homeLatest,
@@ -393,13 +422,13 @@ class _HomeScreenState extends State<HomeScreen>
               ),
             ),
           ),
-          _albumGrid(data.latest, imgHost),
+          _albumGrid(latest, imgHost),
         ],
         // 「每周连载」在原实现里就没有「更多」入口（`serialization` 是单页板块），
         // 这里保持原样，不新增入口。
-        if (data.serialization.items.isNotEmpty) ...<Widget>[
+        if (serialization.isNotEmpty) ...<Widget>[
           SliverToBoxAdapter(child: SectionHeader(title: context.l10n.homeLatest)),
-          _albumGrid(data.serialization.items, imgHost),
+          _albumGrid(serialization, imgHost),
         ],
         // 底部留出浮动 dock 的高度（`context.bottomInset`，不写死数字）。
         SliverToBoxAdapter(

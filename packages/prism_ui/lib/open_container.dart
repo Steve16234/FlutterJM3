@@ -168,8 +168,8 @@ final _openSpring = SpringDescription.withDurationAndBounce(
 );
 final _openSpeed = 0.016 * _openSpring.stiffness;
 final _closeSpring = SpringDescription.withDurationAndBounce(
-  duration: const Duration(milliseconds: 340),
-  bounce: 0.08,
+  duration: const Duration(milliseconds: 320),
+  bounce: 0,
 );
 const _fadeEnd = 0.65;
 const _shadowAlpha = 0.4;
@@ -548,6 +548,10 @@ class _OpenContainerRoute<T> extends ModalRoute<T>
 
   @override
   bool didPop(T? result) {
+    // 先同步量一次：此时下方页面仍在布局中，拿到的就是卡片当前的真实位置
+    // （列表可能滚动过、重新过滤过）。延迟那次只用来在退场首帧后修正，
+    // 快速返回时它会被跳过，所以这一次同步测量是常驻的兜底。
+    _takeMeasurements(navigatorContext: subtreeContext!);
     _takeMeasurements(
       navigatorContext: subtreeContext!,
       delayForSourceRoute: true,
@@ -622,6 +626,10 @@ class _OpenContainerRoute<T> extends ModalRoute<T>
     void takeMeasurementsInSourceRoute([Duration? _]) {
       final hideable = hideableKey.currentContext;
       if (!navigator.attached || hideable == null) {
+        // 源卡片已经不在列表里了（例如列表重新过滤 / 分组切换把条目移走），
+        // 此时保留旧矩形会缩到一个错误的位置。清空它，让关闭帧退化成都
+        // 原地淡出（_ends 里 closed 回落到 open）。
+        _closedRect.value = null;
         return;
       }
       var rect = _getRect(hideableKey, navigator);

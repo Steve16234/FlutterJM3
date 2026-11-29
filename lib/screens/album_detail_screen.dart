@@ -35,9 +35,21 @@ import '../widgets/chapter_download_sheet.dart';
 /// `minExtent` = 状态栏 + 72dp 的固定 bar；同一个 `shrinkOffset` 同时驱动
 /// 封面视差（半速上移）、顶部压暗和「收起后换成页面底色」的过渡。
 class AlbumDetailScreen extends StatefulWidget {
-  const AlbumDetailScreen({super.key, required this.albumId});
+  const AlbumDetailScreen({
+    super.key,
+    required this.albumId,
+    this.summary,
+    this.heroTag,
+  });
 
   final String albumId;
+
+  /// 列表里点进来的那条数据。给了就能在详情加载完成前先画出封面，
+  /// 让封面 Hero 有落点（进场动画：封面从卡片位置飞到详情页封面位置）。
+  final AlbumSummary? summary;
+
+  /// 封面共享元素标签，与来源卡片的 Hero 对应。
+  final Object? heroTag;
 
   @override
   State<AlbumDetailScreen> createState() => _AlbumDetailScreenState();
@@ -56,6 +68,9 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    // 收藏状态：未登录看本地存档；登录后是云端收藏，本地记录不代表云端状态。
+    final app = context.read<AppState>();
+    _favorited = app.loggedIn ? false : app.isFavorite(widget.albumId);
     // 进页面就加载，不等转场结束。
     _future ??= _load();
   }
@@ -73,23 +88,51 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
     return false;
   }
 
-  Future<void> _favorite(String aid) async {
-    if (_actionBusy || _favorited || !_requireLogin()) return;
-    setState(() => _actionBusy = true);
+  Future<void> _favorite(AlbumDetail album) async {
+    if (_actionBusy) return;
+    final app = context.read<AppState>();
     final banners = BannerHost.maybeOf(context);
-    try {
-      await context.read<AppState>().client.addFavorite(aid);
-      if (!mounted) return;
-      setState(() {
-        _favorited = true;
-        _actionBusy = false;
-      });
-      banners?.show(context.l10n.favoriteAdded, level: BannerLevel.success);
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _actionBusy = false);
-      banners?.show('$e', level: BannerLevel.error);
+
+    // 有账号 → 云端收藏（服务端）；没账号 → 本地收藏。
+    if (app.loggedIn) {
+      if (_favorited) return;
+      setState(() => _actionBusy = true);
+      try {
+        await app.client.addFavorite(album.id);
+        if (!mounted) return;
+        setState(() {
+          _favorited = true;
+          _actionBusy = false;
+        });
+        banners?.show(context.l10n.favoriteAdded, level: BannerLevel.success);
+      } catch (e) {
+        if (!mounted) return;
+        setState(() => _actionBusy = false);
+        banners?.show('$e', level: BannerLevel.error);
+      }
+      return;
     }
+
+    final added = app.toggleLocalFavorite(
+      AlbumSummary(
+        id: album.id,
+        name: album.name,
+        author: album.authors.join(' / '),
+        description: '',
+        image: '',
+        categoryTitle: '',
+        categorySubTitle: '',
+        updateAt: 0,
+        addDate: '',
+        tags: List<String>.of(album.tags),
+      ),
+    );
+    if (!mounted) return;
+    setState(() => _favorited = added);
+    banners?.show(
+      added ? context.l10n.favoriteAdded : context.l10n.favoriteRemoved,
+      level: BannerLevel.success,
+    );
   }
 
   Future<void> _track(String aid) async {
@@ -153,6 +196,12 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
       future: _future,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
+          // 有列表摘要时先把封面按最终位置画出来：封面 Hero 落地后才不会跳，
+          // 详情数据到了再换成完整页面。
+          final summary = widget.summary;
+          if (summary != null) {
+            return _pendingFrame(summary, imgHost);
+          }
           return _statusFrame(JmLoading(label: context.l10n.loadAlbum));
         }
         if (snapshot.hasError) {
@@ -167,13 +216,95 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
             ),
           );
         }
-        return _body(snapshot.data!, imgHost);
+        final album = snapshot.data!;
+        // 详情命中屏蔽标签/作者/标题时不加载不展示。
+        if (context.read<AppState>().isDetailBlocked(
+              tags: album.tags,
+              authors: album.authors,
+              title: album.name,
+            )) {
+          return _statusFrame(
+            JmEmpty(
+              message: context.l10n.blockContentHidden,
+              hint: context.l10n.blockContentHiddenBody,
+            ),
+          );
+        }
+        return _body(album, imgHost);
       },
     );
   }
 
   /// 加载 / 出错时的页面骨架：一条常规 bar（带返回）+ 三态视图。
   Widget _statusFrame(Widget body) => JmPage(title: null, body: body);
+
+  /// 加载中的骨架：先把封面画在它在完整页面里的最终位置（Hero 落点），
+  /// 下方放转圈。这样进场时封面能从列表卡片位置平滑飞到这里，不跳。
+  Widget _pendingFrame(AlbumSummary summary, String imgHost) {
+    final wide = !context.isMobileView;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final coverWidth = wide
+        ? math.min(320.0, screenWidth * 0.3)
+        : math.min(280.0, screenWidth * 0.56);
+    final gutter = wide ? 32.0 : 16.0;
+    final cover = _coverWidget(summary.coverUrl(imgHost), coverWidth);
+
+    return JmPage(
+      title: null,
+      showBack: true,
+      body: ListView(
+        padding: EdgeInsets.zero,
+        children: <Widget>[
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              gutter,
+              context.appBarInset + (wide ? 20 : 12),
+              gutter,
+              8,
+            ),
+            child: wide
+                ? Align(alignment: Alignment.centerLeft, child: cover)
+                : Center(child: cover),
+          ),
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 24),
+            child: Center(child: ActivityIndicator.page()),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 封面的统一外观（圆角 + 阴影），外面套 Hero 参与共享元素飞行。
+  Widget _coverWidget(String url, double width) {
+    final radius = AppRadius.all(AppCorner.xxl);
+    final cover = SizedBox(
+      width: width,
+      // 3:4 竖图（封面原图就是这个比例），所以 cover 裁切不会切掉主体。
+      child: AspectRatio(
+        aspectRatio: 3 / 4,
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            shape: AppShape.xxl,
+            shadows: const <BoxShadow>[
+              BoxShadow(
+                color: Color(0x1F000000),
+                blurRadius: 24,
+                offset: Offset(0, 10),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: radius,
+            child: _Cover(url: url),
+          ),
+        ),
+      ),
+    );
+    final tag = widget.heroTag;
+    if (tag == null) return cover;
+    return Hero(tag: tag, child: cover);
+  }
 
   Widget _body(AlbumDetail album, String imgHost) {
     final wide = !context.isMobileView;
@@ -207,7 +338,7 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
           tooltip: _favorited
               ? context.l10n.detailFavorited
               : context.l10n.detailFavorite,
-          onPressed: () => _favorite(album.id),
+          onPressed: () => _favorite(album),
         ),
         JmBarAction(
           glyph: AppGlyphs.add,
@@ -258,7 +389,13 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
           ],
           // ② 标签 / 作品 / 角色：两栏下方，整行铺开。
           if (album.tags.isNotEmpty)
-            SliverToBoxAdapter(child: _tags(context.l10n.sectionTags, album.tags)),
+            SliverToBoxAdapter(
+              child: _tags(
+                context.l10n.sectionTags,
+                album.tags,
+                blockable: true,
+              ),
+            ),
           if (album.works.isNotEmpty)
             SliverToBoxAdapter(child: _tags(context.l10n.sectionWorks, album.works)),
           if (album.actors.isNotEmpty)
@@ -309,30 +446,7 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
   /// 不再铺满整列：手机居中一张竖卡，平板左栏一张固定宽的卡。图片本体还是
   /// 走 [_Cover] 的既有加载管线（缓存 / 引用计数 / 失败占位）。
   Widget _coverCard(AlbumDetail album, String imgHost, double width) {
-    final radius = AppRadius.all(AppCorner.xxl);
-    return SizedBox(
-      width: width,
-      // 3:4 竖图（封面原图就是这个比例），所以 cover 裁切不会切掉主体。
-      child: AspectRatio(
-        aspectRatio: 3 / 4,
-        child: DecoratedBox(
-          decoration: ShapeDecoration(
-            shape: AppShape.xxl,
-            shadows: const <BoxShadow>[
-              BoxShadow(
-                color: Color(0x1F000000),
-                blurRadius: 24,
-                offset: Offset(0, 10),
-              ),
-            ],
-          ),
-          child: ClipRRect(
-            borderRadius: radius,
-            child: _Cover(url: '$imgHost/media/albums/${album.id}.jpg'),
-          ),
-        ),
-      ),
-    );
+    return _coverWidget('$imgHost/media/albums/${album.id}.jpg', width);
   }
 
   /// 标题 / 漫画号 / 作者 / 四个统计 / 观看按钮 / 简介。
@@ -516,8 +630,8 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
     );
   }
 
-  /// 标签 / 作品 / 角色：小标题 + 标签云（点标签即搜索）。
-  Widget _tags(String title, List<String> values) {
+  /// 标签 / 作品 / 角色：小标题 + 标签云（点标签即搜索，长按标签可屏蔽）。
+  Widget _tags(String title, List<String> values, {bool blockable = false}) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
       child: Column(
@@ -530,9 +644,22 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
                 ),
           ),
           const SizedBox(height: 8),
-          TagWrap(tags: values, onTagPressed: _search),
+          TagWrap(
+            tags: values,
+            onTagPressed: _search,
+            onTagLongPressed: blockable ? _blockTag : null,
+          ),
         ],
       ),
+    );
+  }
+
+  /// 长按标签 → 加入屏蔽列表（下次含该标签的作品不再展示）。
+  void _blockTag(String tag) {
+    context.read<AppState>().addBlockedTag(tag);
+    BannerHost.maybeOf(context)?.show(
+      context.l10n.blockAddedName(tag),
+      level: BannerLevel.success,
     );
   }
 

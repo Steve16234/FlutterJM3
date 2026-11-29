@@ -132,10 +132,7 @@ class _LibraryScreenState extends State<LibraryScreen>
           loader: (page) async {
             final list = await client.randomRecommend();
             return PagedAlbums(
-              items: list
-                  .whereType<Map>()
-                  .map((e) => AlbumSummary.fromJson(e.cast<String, dynamic>()))
-                  .toList(),
+              items: parseAlbumList(list),
               total: 0,
               page: page,
             );

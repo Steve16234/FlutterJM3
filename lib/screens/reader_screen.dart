@@ -225,7 +225,16 @@ class _ReaderScreenState extends State<ReaderScreen>
       _prefetchAround(_currentPage);
       _tryRestorePosition();
 
-      // 登录后把这一章记进“浏览历史”（`watch_list`），失败不影响阅读。
+      // 记进本地「浏览历史」——纯本地功能，未登录也记录、不上传。
+      app.recordHistory(id: widget.albumId, name: widget.title);
+      // 顺手补上标签快照，历史页就能按标签搜索（失败静默）。
+      unawaited(
+        app.client.detailTags(widget.albumId).then((tags) {
+          if (tags.isNotEmpty) {
+            app.updateHistoryTags(widget.albumId, tags);
+          }
+        }).catchError((Object _) {}),
+      );
       if (app.loggedIn) {
         unawaited(
           app.client.recordWatch(widget.albumId).catchError((Object _) {}),

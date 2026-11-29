@@ -179,17 +179,20 @@ class _PagedAlbumScreenState extends State<PagedAlbumScreen> {
   }
 
   Widget _body(BuildContext context, String imgHost) {
+    // 屏蔽规则可能在列表加载之后才添加（例如从详情页长按标签），
+    // 所以展示时再过滤一遍缓存里的条目，保证立刻生效。
+    final visible = filterBlockedAlbums(_items);
     // 三态只在「一条数据都没有」时占整页；已有数据时刷新不换成 Loading（会闪）。
-    if (_items.isEmpty) {
+    if (visible.isEmpty) {
       if (_loading) return JmLoading();
       final error = _error;
       if (error != null) return JmError(message: error, onRetry: _refresh);
       return JmEmpty(message: context.l10n.emptyNoContent);
     }
-    return widget.asGrid ? _grid(imgHost) : _list(imgHost);
+    return widget.asGrid ? _grid(visible, imgHost) : _list(visible, imgHost);
   }
 
-  Widget _grid(String imgHost) {
+  Widget _grid(List<AlbumSummary> items, String imgHost) {
     return CustomScrollView(
       controller: _controller,
       slivers: <Widget>[
@@ -210,10 +213,10 @@ class _PagedAlbumScreenState extends State<PagedAlbumScreen> {
             ),
             delegate: SliverChildBuilderDelegate(
               (context, index) => OpenableAlbumCard(
-                album: _items[index],
+                album: items[index],
                 imgHost: imgHost,
               ),
-              childCount: _items.length,
+              childCount: items.length,
             ),
           ),
         ),
@@ -222,7 +225,7 @@ class _PagedAlbumScreenState extends State<PagedAlbumScreen> {
     );
   }
 
-  Widget _list(String imgHost) {
+  Widget _list(List<AlbumSummary> items, String imgHost) {
     return PrismListView(
       controller: _controller,
       padding: EdgeInsets.fromLTRB(
@@ -231,12 +234,12 @@ class _PagedAlbumScreenState extends State<PagedAlbumScreen> {
         16,
         16,
       ),
-      itemCount: _items.length + 1,
+      itemCount: items.length + 1,
       itemBuilder: (context, index) {
-        if (index == _items.length) {
+        if (index == items.length) {
           return Column(children: _footer(context));
         }
-        return OpenableAlbumListTile(album: _items[index], imgHost: imgHost);
+        return OpenableAlbumListTile(album: items[index], imgHost: imgHost);
       },
     );
   }
@@ -317,10 +320,7 @@ class LatestListScreen extends StatelessWidget {
       loader: (page) async {
         final list = await client.latest(page: page);
         return PagedAlbums(
-          items: list
-              .whereType<Map>()
-              .map((e) => AlbumSummary.fromJson(e.cast<String, dynamic>()))
-              .toList(),
+          items: parseAlbumList(list),
           total: 0,
           page: page,
         );
@@ -349,10 +349,7 @@ class PromoteListScreen extends StatelessWidget {
       loader: (page) async {
         final list = await client.promoteList(id, page: page);
         return PagedAlbums(
-          items: list
-              .whereType<Map>()
-              .map((e) => AlbumSummary.fromJson(e.cast<String, dynamic>()))
-              .toList(),
+          items: parseAlbumList(list),
           total: 0,
           page: page,
         );

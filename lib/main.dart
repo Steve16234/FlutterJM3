@@ -70,10 +70,14 @@ class FlutterJMApp extends StatelessWidget {
             // 液态玻璃（FlClash 的 Liquid Glass）：dock、bar 按钮、搜索框、
             // 弹窗菜单与 alert 都会用 shader 折射背后的内容。
             //
-            // 由设置页的「低性能模式」控制：默认开启液态玻璃（ultra 档，
-            // 完整色散 + 磨砂 + 折射）；不支持 shader / 耗电时打开低性能模式
-            // 会把它关掉，liquidGlass 为 null 时整体退回普通填充方案。
-            liquidGlass: settings.glass ? prism.LiquidGlassQuality.ultra : null,
+            // 由设置页的「低性能模式」控制档位，语义与 kei 分支的「玻璃品质·省电」一致：
+            // * 关闭（默认）：ultra 档，完整色散 + 磨砂 + 折射，效果华丽但更耗电；
+            // * 开启：standard 档，关掉色散与局部磨砂（haze），每帧少一轮
+            //   snapshot，更流畅、不易发热，但保留了液态玻璃本身。
+            // 只有真正不支持 shader 的设备仍需另行彻底关闭玻璃。
+            liquidGlass: settings.glass
+                ? prism.LiquidGlassQuality.ultra
+                : prism.LiquidGlassQuality.standard,
             // PrismApp 自带 Theme / MeasureScope / BannerHost，只缺 ViewScope。
             //
             // JmViewScope 必须放在 builder 里包住整个 Navigator，**不能**放在

@@ -5,10 +5,14 @@ import '../l10n/l10n.dart';
 import 'package:provider/provider.dart';
 
 import '../core/comic_query.dart';
+import '../core/album_layout.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
+import '../ui/album_layout_toggle.dart';
+import '../ui/icons/icons.dart';
 import '../ui/section.dart';
 import '../ui/states.dart';
+import '../ui/top_bar.dart' show GlassIconButton;
 import '../widgets/album_open_transition.dart';
 import '../widgets/openable_album.dart';
 
@@ -140,11 +144,14 @@ class _DiscoverSearchPanelState extends State<DiscoverSearchPanel> {
       final next = _page + 1;
       final json = await client.search(trimmed, page: next);
       final paged = PagedAlbums.fromJson(json, page: next);
+      // 搜索接口不下发 tags，补拉详情标签后按真实标签过滤，
+      // 命中屏蔽词的作品直接从结果里去掉，不用点进去才发现被屏蔽。
+      final visible = await client.filterWithDetailTags(paged.items);
       if (!mounted) return;
       setState(() {
         _page = next;
         _total = paged.total;
-        _results.addAll(paged.items);
+        _results.addAll(visible);
         _loading = false;
       });
     } catch (e) {
@@ -251,13 +258,15 @@ class _DiscoverSearchPanelState extends State<DiscoverSearchPanel> {
   }
 
   Widget _buildResults(String imgHost) {
-    if (_results.isEmpty && _loading) {
+    // 屏蔽规则可能在结果加载之后才添加，展示时再过滤一遍缓存结果。
+    final visible = filterBlockedAlbums(_results);
+    if (visible.isEmpty && _loading) {
       return JmLoading(label: context.l10n.searching);
     }
-    if (_results.isEmpty && _error != null) {
+    if (visible.isEmpty && _error != null) {
       return JmError(message: _error!, onRetry: () => _search(_keyword));
     }
-    if (_results.isEmpty) {
+    if (visible.isEmpty) {
       // 搜索无结果用 prism 自带的「没有搜索结果」插图，不要手写空态。
       return NullStatus(
         label: context.l10n.searchNoResults,
@@ -288,33 +297,91 @@ class _DiscoverSearchPanelState extends State<DiscoverSearchPanel> {
                     .of(context)
                     .copyWith(color: context.colorScheme.onSurfaceVariant),
               ),
+              const Spacer(),
+              // 和列表页顶栏的切换按钮同一套玻璃圆钮样式，不在这里另画裸图标。
+              GlassIconButton(
+                glyph: currentAlbumLayout(context) == AlbumLayout.list
+                    ? AppGlyphs.grid
+                    : AppGlyphs.list,
+                tooltip: currentAlbumLayout(context) == AlbumLayout.list
+                    ? context.l10n.switchToGrid
+                    : context.l10n.switchToList,
+                onPressed: () {
+                  final app = context.read<AppState>();
+                  app.setAlbumLayout(app.albumLayout.other);
+                },
+              ),
             ],
           ),
         ),
         Expanded(
-          child: PrismListView(
-            controller: _scroll,
-            // 底部留出浮动 dock 的高度（`context.bottomInset`，不写死数字）。
-            padding: EdgeInsetsDirectional.fromSTEB(
-              16,
-              0,
-              16,
-              24 + context.bottomInset,
+          child: currentAlbumLayout(context) == AlbumLayout.grid
+              ? _resultsGrid(visible)
+              : _resultsList(visible),
+        ),
+      ],
+    );
+  }
+
+  Widget _resultsList(List<AlbumSummary> visible) {
+    final imgHost = context.read<AppState>().imgHost;
+    return PrismListView(
+      controller: _scroll,
+      // 底部留出浮动 dock 的高度（`context.bottomInset`，不写死数字）。
+      padding: EdgeInsetsDirectional.fromSTEB(
+        16,
+        0,
+        16,
+        24 + context.bottomInset,
+      ),
+      gap: 8,
+      itemCount: visible.length + (_loading ? 1 : 0),
+      itemBuilder: (context, index) {
+        if (index == visible.length) {
+          return const Padding(
+            padding: EdgeInsets.symmetric(vertical: 20),
+            child: Center(child: ActivityIndicator(size: 22)),
+          );
+        }
+        return OpenableAlbumListTile(
+          album: visible[index],
+          imgHost: imgHost,
+        );
+      },
+    );
+  }
+
+  Widget _resultsGrid(List<AlbumSummary> visible) {
+    final imgHost = context.read<AppState>().imgHost;
+    return CustomScrollView(
+      controller: _scroll,
+      slivers: <Widget>[
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            0,
+            16,
+            24 + context.bottomInset,
+          ),
+          sliver: SliverGrid(
+            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+              maxCrossAxisExtent: 190,
+              mainAxisSpacing: 12,
+              crossAxisSpacing: 12,
+              childAspectRatio: 0.52,
             ),
-            gap: 8,
-            itemCount: _results.length + (_loading ? 1 : 0),
-            itemBuilder: (context, index) {
-              if (index == _results.length) {
-                return const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 20),
-                  child: Center(child: ActivityIndicator(size: 22)),
+            delegate: SliverChildBuilderDelegate(
+              (context, index) {
+                if (index == visible.length) {
+                  return const Center(child: ActivityIndicator(size: 22));
+                }
+                return OpenableAlbumCard(
+                  album: visible[index],
+                  imgHost: imgHost,
                 );
-              }
-              return OpenableAlbumListTile(
-                album: _results[index],
-                imgHost: imgHost,
-              );
-            },
+              },
+              childCount: visible.length + (_loading ? 1 : 0),
+            ),
           ),
         ),
       ],

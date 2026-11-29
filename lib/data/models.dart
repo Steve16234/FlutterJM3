@@ -2,6 +2,40 @@
 library;
 
 import '../l10n/jm_strings.dart';
+import '../core/content_block.dart' as content_block;
+
+/// 解析列表时按全局屏蔽规则过滤作品；规则为空时原样返回。
+///
+/// 列表 / 搜索接口多数不下发 `tags`，作品的分类（category / category_sub）
+/// 就是实际的「标签」，所以这里把 categoryTitle / categorySubTitle 一起并入
+/// 标签参与匹配，避免命中屏蔽词的作品出现在列表里、却要进详情才被拦。
+List<AlbumSummary> filterBlockedAlbums(List<AlbumSummary> items) {
+  final rules = content_block.ContentBlockRules.instance;
+  if (rules.isEmpty) return items;
+  return items
+      .where(
+        (a) => !rules.blocksAlbum(
+          tags: <String>[
+            ...a.tags,
+            a.categoryTitle,
+            a.categorySubTitle,
+          ],
+          author: a.author,
+          title: a.name,
+        ),
+      )
+      .toList(growable: false);
+}
+
+List<AlbumSummary> _filterBlocked(List<AlbumSummary> items) =>
+    filterBlockedAlbums(items);
+
+/// 解析网关原始列表为作品，并按全局屏蔽规则过滤。
+/// 用于布局层直接拿 List<dynamic> 的场景（latest / random / promote_list 等）。
+List<AlbumSummary> parseAlbumList(List<dynamic> raw) =>
+    _filterBlocked(raw.whereType<Map>().map(
+          (e) => AlbumSummary.fromJson(e.cast<String, dynamic>()),
+        ).toList());
 
 int _asInt(dynamic v, [int fallback = 0]) {
   if (v is int) return v;
@@ -21,6 +55,12 @@ List<String> _asStringList(dynamic v) {
     return v.split(RegExp(r'[\s,]+')).where((e) => e.isNotEmpty).toList();
   }
   return const <String>[];
+}
+
+/// 作者字段归一成单个字符串：数组用 " / " 连接，字符串原样返回。
+String _asAuthorString(dynamic v) {
+  if (v is List) return v.map((e) => e.toString()).join(' / ');
+  return _asString(v);
 }
 
 final RegExp _htmlBr = RegExp(r'<br\s*/?>', caseSensitive: false);
@@ -129,6 +169,7 @@ class AlbumSummary {
     required this.categorySubTitle,
     required this.updateAt,
     required this.addDate,
+    this.tags = const <String>[],
   });
 
   final String id;
@@ -143,21 +184,41 @@ class AlbumSummary {
   final int updateAt;
   final String addDate;
 
+  /// 列表接口多数不下发标签；若下发则解析出来，供内容屏蔽在列表层直接过滤。
+  /// 不下发时为空，屏蔽逻辑会退化为「详情拦截」。
+  final List<String> tags;
+
   factory AlbumSummary.fromJson(Map<String, dynamic> json) {
     String sub(Map<String, dynamic>? m) => _asString(m?['title']);
 
     return AlbumSummary(
       id: _asString(json['id']),
       name: _asString(json['name']),
-      author: _asString(json['author']),
+      // author 有时是数组，_asString 会拼成 "[a, b]"；这里归一成 " / "。
+      author: _asAuthorString(json['author']),
       description: _asString(json['description']),
       image: _asString(json['image']),
       categoryTitle: sub(json['category'] as Map<String, dynamic>?),
       categorySubTitle: sub(json['category_sub'] as Map<String, dynamic>?),
       updateAt: _asInt(json['update_at']),
       addDate: _asString(json['adddate']),
+      tags: _asStringList(json['tags']),
     );
   }
+
+  /// 拷贝并替换标签（搜索结果补拉详情后写回真实 tags 用）。
+  AlbumSummary withTags(List<String> newTags) => AlbumSummary(
+        id: id,
+        name: name,
+        author: author,
+        description: description,
+        image: image,
+        categoryTitle: categoryTitle,
+        categorySubTitle: categorySubTitle,
+        updateAt: updateAt,
+        addDate: addDate,
+        tags: newTags,
+      );
 
   /// 封面地址：接口给了相对/绝对地址就直接用，否则按 `media/albums/{id}.jpg` 拼。
   String coverUrl(String imgHost) {
@@ -188,11 +249,13 @@ class PromoteSection {
       id: _asString(json['id']),
       title: _asString(json['title']),
       filterValue: _asString(json['filter_val']),
-      items: (json['content'] as List?)
-              ?.whereType<Map>()
-              .map((e) => AlbumSummary.fromJson(e.cast<String, dynamic>()))
-              .toList() ??
-          const <AlbumSummary>[],
+      items: _filterBlocked(
+        (json['content'] as List?)
+                ?.whereType<Map>()
+                .map((e) => AlbumSummary.fromJson(e.cast<String, dynamic>()))
+                .toList() ??
+            const <AlbumSummary>[],
+      ),
     );
   }
 }
@@ -233,11 +296,11 @@ class AlbumDetail {
 
   factory AlbumDetail.fromJson(Map<String, dynamic> json) {
     List<AlbumSummary> list(String key) =>
-        (json[key] as List?)
-            ?.whereType<Map>()
-            .map((e) => AlbumSummary.fromJson(e.cast<String, dynamic>()))
-            .toList() ??
-        const <AlbumSummary>[];
+        _filterBlocked((json[key] as List?)
+                ?.whereType<Map>()
+                .map((e) => AlbumSummary.fromJson(e.cast<String, dynamic>()))
+                .toList() ??
+            const <AlbumSummary>[]);
 
     return AlbumDetail(
       id: _asString(json['id']),
@@ -322,11 +385,13 @@ class PagedAlbums {
 
   factory PagedAlbums.fromJson(Map<String, dynamic> json, {int page = 1}) {
     return PagedAlbums(
-      items: (json['content'] as List? ?? json['list'] as List?)
-              ?.whereType<Map>()
-              .map((e) => AlbumSummary.fromJson(e.cast<String, dynamic>()))
-              .toList() ??
-          const <AlbumSummary>[],
+      items: _filterBlocked(
+        (json['content'] as List? ?? json['list'] as List?)
+                ?.whereType<Map>()
+                .map((e) => AlbumSummary.fromJson(e.cast<String, dynamic>()))
+                .toList() ??
+            const <AlbumSummary>[],
+      ),
       total: _asInt(json['total']),
       page: page,
     );

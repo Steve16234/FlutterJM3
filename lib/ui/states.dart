@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart';
 
 import '../l10n/l10n.dart';
+import '../state/page_visit.dart';
 
 import 'icons/icons.dart';
 
@@ -89,7 +92,7 @@ class JmLoading extends StatelessWidget {
 ///
 /// 什么时候别用：搜索无结果时不要用它——`NullStatusSwitcher(isSearching: true)`
 /// 会用 prism 自带的「没有搜索结果」插图，那一条链路不需要自定义文案。
-class JmEmpty extends StatelessWidget {
+class JmEmpty extends StatefulWidget {
   const JmEmpty({
     super.key,
     required this.message,
@@ -115,22 +118,63 @@ class JmEmpty extends StatelessWidget {
   final bool _sliver;
 
   @override
+  State<JmEmpty> createState() => _JmEmptyState();
+}
+
+class _JmEmptyState extends State<JmEmpty> {
+  /// prism 的 EmptyIllustration 在路由转场期间会跳过入场动画，且同一实例
+  /// 不会重播。两次触发重建以重播动画：
+  /// 1. 首次进入仍在转场 → 转场结束后换 key 重建一次；
+  /// 2. 主框架切回本页（IndexedStack 保活 State）→ 监听 pageVisit 换 key 重建。
+  /// 图标全程可见，避免闪烁/消失。
+  Timer? _replayTimer;
+  bool _scheduled = false;
+  bool _replay = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_scheduled) return;
+    _scheduled = true;
+    if (isRouteArriving(context)) {
+      _replayTimer = Timer(const Duration(milliseconds: 450), () {
+        if (!mounted) return;
+        setState(() => _replay = true);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _replayTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final label = actionLabel;
-    final action = label == null
-        ? null
-        : FilledButton(onPressed: onAction, child: Text(label));
-    final body = _FillHeight(
-      child: NullStatus(
-        label: message,
-        description: hint,
-        action: action,
-        illustration: const _EmptyIllustration(),
-      ),
+    return ValueListenableBuilder<int>(
+      valueListenable: pageVisit,
+      builder: (context, visit, _) {
+        final label = widget.actionLabel;
+        final action = label == null
+            ? null
+            : FilledButton(onPressed: widget.onAction, child: Text(label));
+        final body = _FillHeight(
+          child: NullStatus(
+            // 每次切页或首次转场结束都换 key，强制 EmptyIllustration 重建并
+            // 重播入场动画（让它以为每次都是第一次打开）。
+            key: ValueKey<int>(visit + (_replay ? 1000000 : 0)),
+            label: widget.message,
+            description: widget.hint,
+            action: action,
+            illustration: const _EmptyIllustration(),
+          ),
+        );
+        return widget._sliver
+            ? SliverFillRemaining(hasScrollBody: false, child: body)
+            : body;
+      },
     );
-    return _sliver
-        ? SliverFillRemaining(hasScrollBody: false, child: body)
-        : body;
   }
 }
 

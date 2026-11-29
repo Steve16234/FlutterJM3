@@ -71,6 +71,7 @@ class AlbumCard extends StatelessWidget {
     this.onPressed,
     this.radius,
     this.imgHost,
+    this.heroTag,
   });
 
   final AlbumSummary album;
@@ -83,6 +84,9 @@ class AlbumCard extends StatelessWidget {
 
   /// 图片 CDN 前缀；不传就从 [JmImageHost] 作用域取。
   final String? imgHost;
+
+  /// 封面共享元素标签。给了就参与 Hero 飞行动画（封面从卡片位置飞到详情页）。
+  final Object? heroTag;
 
   @override
   Widget build(BuildContext context) {
@@ -127,17 +131,19 @@ class AlbumCard extends StatelessWidget {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final bounded = constraints.hasBoundedHeight;
+          Widget cover = _AlbumCover(
+            url: album.coverUrl(host),
+            borderRadius: AppRadius.top(radius),
+          );
+          final tag = heroTag;
+          if (tag != null) {
+            cover = Hero(tag: tag, child: cover);
+          }
           return Column(
             mainAxisSize: bounded ? MainAxisSize.max : MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              AspectRatio(
-                aspectRatio: _coverRatio,
-                child: _AlbumCover(
-                  url: album.coverUrl(host),
-                  borderRadius: AppRadius.top(radius),
-                ),
-              ),
+              AspectRatio(aspectRatio: _coverRatio, child: cover),
               if (bounded)
                 Expanded(child: textBlock(pinned: true))
               else
@@ -179,6 +185,7 @@ class AlbumListTile extends StatelessWidget {
     this.onPressed,
     this.subtitle,
     this.imgHost,
+    this.heroTag,
   });
 
   final AlbumSummary album;
@@ -189,6 +196,9 @@ class AlbumListTile extends StatelessWidget {
 
   /// 图片 CDN 前缀；不传就从 [JmImageHost] 作用域取。
   final String? imgHost;
+
+  /// 封面共享元素标签。给了就参与 Hero 飞行动画。
+  final Object? heroTag;
 
   /// 缩略图宽度；高度由 3:4 比例得出。
   static const double _thumbWidth = 84;
@@ -216,10 +226,18 @@ class AlbumListTile extends StatelessWidget {
             width: _thumbWidth,
             child: AspectRatio(
               aspectRatio: _coverRatio,
-              child: _AlbumCover(
-                url: album.coverUrl(host),
-                borderRadius: AppRadius.all(AppCorner.md),
-              ),
+              child: heroTag == null
+                  ? _AlbumCover(
+                      url: album.coverUrl(host),
+                      borderRadius: AppRadius.all(AppCorner.md),
+                    )
+                  : Hero(
+                      tag: heroTag!,
+                      child: _AlbumCover(
+                        url: album.coverUrl(host),
+                        borderRadius: AppRadius.all(AppCorner.md),
+                      ),
+                    ),
             ),
           ),
           const SizedBox(width: 12),

@@ -120,16 +120,25 @@ class SectionCard extends StatelessWidget {
 /// 什么时候别用：标签只有一个时直接放 `MetaChip`；需要「选中态」的筛选
 /// 用 `Chip(selected: true)`，每组只能有一个选中。
 class TagWrap extends StatelessWidget {
-  const TagWrap({super.key, required this.tags, this.onTagPressed});
+  const TagWrap({
+    super.key,
+    required this.tags,
+    this.onTagPressed,
+    this.onTagLongPressed,
+  });
 
   final List<String> tags;
 
   /// 非空时标签变成可点的 chip。
   final ValueChanged<String>? onTagPressed;
 
+  /// 非空时长按标签触发（例如快捷屏蔽）。
+  final ValueChanged<String>? onTagLongPressed;
+
   @override
   Widget build(BuildContext context) {
     final onTagPressed = this.onTagPressed;
+    final onTagLongPressed = this.onTagLongPressed;
     final visible = tags.where((tag) => tag.isNotEmpty).toList(growable: false);
     if (visible.isEmpty) {
       return const SizedBox.shrink();
@@ -139,10 +148,17 @@ class TagWrap extends StatelessWidget {
       runSpacing: 8,
       children: <Widget>[
         for (final tag in visible)
-          if (onTagPressed == null)
+          if (onTagPressed == null && onTagLongPressed == null)
             MetaChip(label: tag)
           else
-            Chip(label: tag, onPressed: () => onTagPressed(tag)),
+            GestureDetector(
+              onLongPress:
+                  onTagLongPressed == null ? null : () => onTagLongPressed(tag),
+              child: Chip(
+                label: tag,
+                onPressed: onTagPressed == null ? null : () => onTagPressed(tag),
+              ),
+            ),
       ],
     );
   }

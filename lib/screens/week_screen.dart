@@ -3,7 +3,9 @@ import 'package:prism_ui/prism_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../data/models.dart';
+import '../core/album_layout.dart';
 import '../state/app_state.dart';
+import '../ui/album_layout_toggle.dart';
 import '../ui/icons/icons.dart';
 import '../ui/page.dart';
 import '../ui/rows.dart';
@@ -130,7 +132,13 @@ class _WeekDetailScreenState extends State<_WeekDetailScreen> {
   Future<PagedAlbums> _load() async {
     final client = context.read<AppState>().client;
     final json = await client.weekFilter(id: widget.issue.id);
-    return PagedAlbums.fromJson(json);
+    final page = PagedAlbums.fromJson(json);
+    // 榜单接口同样不下发 tags，补拉详情标签后再过滤，避免标签命中的作品漏进来。
+    return PagedAlbums(
+      items: await client.filterWithDetailTags(page.items),
+      total: page.total,
+      page: page.page,
+    );
   }
 
   @override
@@ -141,6 +149,7 @@ class _WeekDetailScreenState extends State<_WeekDetailScreen> {
       title: widget.issue.time.isEmpty
           ? context.l10n.weekIssueNo(widget.issue.id.toString())
           : widget.issue.time,
+      actions: <JmBarAction>[albumLayoutToggleAction(context)],
       body: FutureBuilder<PagedAlbums>(
         future: _future,
         builder: (context, snapshot) {
@@ -156,43 +165,62 @@ class _WeekDetailScreenState extends State<_WeekDetailScreen> {
             );
           }
 
-          final albums = snapshot.data?.items ?? const <AlbumSummary>[];
+          final albums = filterBlockedAlbums(
+            snapshot.data?.items ?? const <AlbumSummary>[],
+          );
           if (albums.isEmpty) {
             return JmEmpty(message: context.l10n.weekEmptyIssue);
           }
 
-          return CustomScrollView(
-            slivers: <Widget>[
-              SliverPadding(
-                padding: EdgeInsets.fromLTRB(
-                  16,
-                  context.appBarInset + 4,
-                  16,
-                  24 + context.bottomInset,
-                ),
-                sliver: SliverGrid(
-                  // 保持旧页面的比例与最大列宽：maxCrossAxisExtent 190、0.52。
-                  gridDelegate:
-                      const SliverGridDelegateWithMaxCrossAxisExtent(
-                        maxCrossAxisExtent: 190,
-                        mainAxisSpacing: 12,
-                        crossAxisSpacing: 12,
-                        childAspectRatio: 0.52,
-                      ),
-                  delegate: SliverChildBuilderDelegate(
-                    // 保留「卡片长成全页」的容器变换（原来就是 OpenableAlbumCard）。
-                    (context, index) => OpenableAlbumCard(
-                      album: albums[index],
-                      imgHost: imgHost,
-                    ),
-                    childCount: albums.length,
-                  ),
-                ),
-              ),
-            ],
+          if (currentAlbumLayout(context) == AlbumLayout.grid) {
+            return _grid(albums, imgHost);
+          }
+          return PrismListView(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              context.appBarInset + 4,
+              16,
+              24 + context.bottomInset,
+            ),
+            gap: 8,
+            itemCount: albums.length,
+            itemBuilder: (context, index) => OpenableAlbumListTile(
+              album: albums[index],
+              imgHost: imgHost,
+            ),
           );
         },
       ),
+    );
+  }
+
+  Widget _grid(List<AlbumSummary> albums, String imgHost) {
+    return CustomScrollView(
+      slivers: <Widget>[
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            context.appBarInset + 4,
+            16,
+            24 + context.bottomInset,
+          ),
+          sliver: SliverGrid(
+            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+              maxCrossAxisExtent: 190,
+              mainAxisSpacing: 12,
+              crossAxisSpacing: 12,
+              childAspectRatio: 0.52,
+            ),
+            delegate: SliverChildBuilderDelegate(
+              (context, index) => OpenableAlbumCard(
+                album: albums[index],
+                imgHost: imgHost,
+              ),
+              childCount: albums.length,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

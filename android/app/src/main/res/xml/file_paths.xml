@@ -2,4 +2,6 @@
 <paths>
     <external-files-path name="jmcomic" path="JMComic/" />
     <external-cache-path name="jm_share" path="share/" />
+    <!-- 更新下载的 APK（DownloadManager 存到外部私有 Download 目录），安装时由 FileProvider 授权。 -->
+    <external-files-path name="jm_downloads" path="Download/" />
 </paths>

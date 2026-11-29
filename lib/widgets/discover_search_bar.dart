@@ -97,7 +97,13 @@ class _DiscoverSearchBarState extends State<DiscoverSearchBar> {
     }
     // 另起一帧再收起：焦点变化可能发生在 build 途中，不能在同一个回调里改父级状态。
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && !_scope.hasFocus) widget.onExpandedChanged(false);
+      if (!mounted || _scope.hasFocus) return;
+      // 点搜索结果进详情也会让输入框失焦。此时首页路由已被详情页覆盖，
+      // isCurrent 为 false，不能收起面板 —— 否则从详情返回后搜索面板已经没了，
+      // 直接看到首页，像「详情返回回到首页」。保留展开态，返回后仍在结果页。
+      // 若仍在首页（点空白 / 系统返回收键盘），首页路由是 current，照常收起。
+      if (ModalRoute.of(context)?.isCurrent == false) return;
+      widget.onExpandedChanged(false);
     });
   }
 

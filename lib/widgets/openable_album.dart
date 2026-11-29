@@ -3,48 +3,100 @@ import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../core/image_loader.dart';
 import '../data/models.dart';
+import '../l10n/l10n.dart';
 import '../screens/album_detail_screen.dart';
+import '../state/app_state.dart';
 import '../ui/album_card.dart';
 import '../ui/icons/icons.dart';
 
 /// 卡片里的封面比例（3:4 竖版），和网格 / 列表 / 旧 `CoverImage` 一致。
 const double _coverRatio = 3 / 4;
 
-/// prism 的卡片 → 页面**容器变换**。
+/// 打开作品详情页：封面走 Hero 飞行，页面本身只做淡入。
 ///
-/// 旧实现用 `M3ECard(openBuilder:)` 自带的 container transform；prism 的等价能力是
-/// `OpenContainer` + [OpenContainerTransition.zoom]：它量出「关闭态子组件」在
-/// 屏幕上的真实矩形（就是用户点下去的那张卡片），从那个矩形/圆角长成整页，
-/// 页面在路程前 65% 淡入、卡片在后 65% 淡出，弹簧 340ms（iOS 27 的 zoom）。
-/// 也就是说**转场锚点仍然是「被点卡片自身的位置与形状」**，只是换成 prism 的实现。
+/// 为什么不用 `OpenContainer` 的 zoom：那是「整张卡片长成整页」，封面只是被
+/// 一起缩放的其中一块。这里要的是**封面图从它在列表里的位置，飞到详情页
+/// 封面的位置**，所以用 Hero 做共享元素，页面淡入作为背景变化。
 ///
-/// 注意 `transition: push` 走的是 prism 的卡片推入（`CardPageRoute`），没有
-/// 「从卡片长出来」的过程，这里必须用 `zoom`。
-class OpenableAlbumCard extends StatelessWidget {
+/// `heroTag` 每个列表项实例一个（见各 Openable* 的 State），避免同一页面里
+/// 同一作品出现两次时 Hero 标签冲突。
+Future<void> _openAlbumDetail(
+  BuildContext context, {
+  required AlbumSummary album,
+  required Object heroTag,
+}) {
+  return Navigator.of(context).push<void>(
+    PageRouteBuilder<void>(
+      // 关键：路由必须**非不透明**。否则淡出期间下层列表不会被绘制，
+      // 就露出路由的黑底，看起来像「退出时黑一下」。
+      opaque: false,
+      barrierColor: null,
+      transitionDuration: const Duration(milliseconds: 340),
+      reverseTransitionDuration: const Duration(milliseconds: 300),
+      // 页面淡入；封面的位移交给 Hero。
+      pageBuilder: (context, animation, secondaryAnimation) => AlbumDetailScreen(
+        albumId: album.id,
+        summary: album,
+        heroTag: heroTag,
+      ),
+      transitionsBuilder: (context, animation, secondaryAnimation, child) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+          reverseCurve: Curves.easeInCubic,
+        );
+        return FadeTransition(opacity: curved, child: child);
+      },
+    ),
+  );
+}
+
+/// prism 的卡片 → 详情页（封面 Hero 飞行 + 页面淡入）。
+class OpenableAlbumCard extends StatefulWidget {
   const OpenableAlbumCard({
     super.key,
     required this.album,
     required this.imgHost,
+    this.onLongPress,
   });
 
   final AlbumSummary album;
   final String imgHost;
 
+  /// 覆盖默认的长按行为（默认是「屏蔽该作者」）。收藏页用它来分配本地分组。
+  final VoidCallback? onLongPress;
+
+  @override
+  State<OpenableAlbumCard> createState() => _OpenableAlbumCardState();
+}
+
+class _OpenableAlbumCardState extends State<OpenableAlbumCard> {
+  /// 每个实例一个稳定的 Hero 标签（同一页面里同一作品出现两次也不会冲突）。
+  final Object _heroTag = Object();
+
   @override
   Widget build(BuildContext context) {
-    return OpenContainer<void>(
-      // 关闭态形状与卡片自己的圆角一致，变换过程中不会被看出两层边。
-      closedShape: AppShape.lg,
-      transition: OpenContainerTransition.zoom,
-      closedBuilder: (context, open) => AlbumCard(
+    final album = widget.album;
+    return GestureDetector(
+      onLongPress: widget.onLongPress ?? () => _maybeBlockAuthor(context, album),
+      child: AlbumCard(
         album: album,
-        imgHost: imgHost,
-        onPressed: () => _openWithHaptic(open),
+        imgHost: widget.imgHost,
+        heroTag: _heroTag,
+        onPressed: () {
+          _openWithHaptic(
+            () => _openAlbumDetail(
+              context,
+              album: album,
+              heroTag: _heroTag,
+            ),
+          );
+        },
       ),
-      openBuilder: (context, _) => AlbumDetailScreen(albumId: album.id),
     );
   }
 }
@@ -54,7 +106,7 @@ class OpenableAlbumCard extends StatelessWidget {
 /// 卡片高度由外层给定（`SizedBox(height: 210)` 里的横向 `ListView`），
 /// 所以内容只占「封面 + 两行标题」，标题区用 [LayoutBuilder] 判断有没有确定的
 /// 高度可分配，避免换行时把 [Column] 撑出边框。
-class OpenableAlbumTileCompact extends StatelessWidget {
+class OpenableAlbumTileCompact extends StatefulWidget {
   const OpenableAlbumTileCompact({
     super.key,
     required this.album,
@@ -70,27 +122,46 @@ class OpenableAlbumTileCompact extends StatelessWidget {
   static const double _radius = AppCorner.lg;
 
   @override
+  State<OpenableAlbumTileCompact> createState() =>
+      _OpenableAlbumTileCompactState();
+}
+
+class _OpenableAlbumTileCompactState extends State<OpenableAlbumTileCompact> {
+  final Object _heroTag = Object();
+
+  @override
   Widget build(BuildContext context) {
-    return OpenContainer<void>(
-      closedShape: AppShape.lg,
-      transition: OpenContainerTransition.zoom,
-      closedBuilder: (context, open) => SizedBox(
-        width: width,
+    final album = widget.album;
+    return GestureDetector(
+      onLongPress: () => _maybeBlockAuthor(context, album),
+      child: SizedBox(
+        width: widget.width,
         child: LayoutBuilder(
           builder: (context, constraints) {
             final title = _title(context);
             return Card(
-              onPressed: () => _openWithHaptic(open),
-              radius: _radius,
+              onPressed: () => _openWithHaptic(
+                () => _openAlbumDetail(
+                  context,
+                  album: album,
+                  heroTag: _heroTag,
+                ),
+              ),
+              radius: OpenableAlbumTileCompact._radius,
               padding: EdgeInsets.zero,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
                   AspectRatio(
                     aspectRatio: _coverRatio,
-                    child: _CompactCover(
-                      url: album.coverUrl(imgHost),
-                      borderRadius: AppRadius.top(_radius),
+                    child: Hero(
+                      tag: _heroTag,
+                      child: _CompactCover(
+                        url: album.coverUrl(widget.imgHost),
+                        borderRadius: AppRadius.top(
+                          OpenableAlbumTileCompact._radius,
+                        ),
+                      ),
                     ),
                   ),
                   // 高度确定时把剩下的空间给标题（并裁掉可能多出来的一行），
@@ -105,7 +176,6 @@ class OpenableAlbumTileCompact extends StatelessWidget {
           },
         ),
       ),
-      openBuilder: (context, _) => AlbumDetailScreen(albumId: album.id),
     );
   }
 
@@ -113,7 +183,7 @@ class OpenableAlbumTileCompact extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
       child: Text(
-        album.name,
+        widget.album.name,
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
         style: AppTextStyle.caption1.of(context),
@@ -123,30 +193,76 @@ class OpenableAlbumTileCompact extends StatelessWidget {
 }
 
 /// 列表行（搜索结果 / 分类列表）。
-class OpenableAlbumListTile extends StatelessWidget {
+class OpenableAlbumListTile extends StatefulWidget {
   const OpenableAlbumListTile({
     super.key,
     required this.album,
     required this.imgHost,
+    this.onLongPress,
   });
 
   final AlbumSummary album;
   final String imgHost;
 
+  /// 覆盖默认的长按行为（默认是「屏蔽该作者」）。收藏页用它来分配本地分组。
+  final VoidCallback? onLongPress;
+
+  @override
+  State<OpenableAlbumListTile> createState() => _OpenableAlbumListTileState();
+}
+
+class _OpenableAlbumListTileState extends State<OpenableAlbumListTile> {
+  final Object _heroTag = Object();
+
   @override
   Widget build(BuildContext context) {
-    return OpenContainer<void>(
-      // 列表行是通栏 → `xl`，和 `AlbumListTile` 自己的圆角一致。
-      closedShape: AppShape.xl,
-      transition: OpenContainerTransition.zoom,
-      closedBuilder: (context, open) => AlbumListTile(
+    final album = widget.album;
+    return GestureDetector(
+      onLongPress: widget.onLongPress ?? () => _maybeBlockAuthor(context, album),
+      child: AlbumListTile(
         album: album,
-        imgHost: imgHost,
-        onPressed: () => _openWithHaptic(open),
+        imgHost: widget.imgHost,
+        heroTag: _heroTag,
+        onPressed: () => _openWithHaptic(
+          () => _openAlbumDetail(
+            context,
+            album: album,
+            heroTag: _heroTag,
+          ),
+        ),
       ),
-      openBuilder: (context, _) => AlbumDetailScreen(albumId: album.id),
     );
   }
+}
+
+/// 长按作品卡片 → 确认后屏蔽该作品的作者。
+Future<void> _maybeBlockAuthor(BuildContext context, AlbumSummary album) async {
+  final author = album.author.trim();
+  if (author.isEmpty) return;
+  final strings = context.l10n;
+  final confirmed = await showFloatingDialog<bool>(
+    context: context,
+    child: AlertDialog(
+      title: strings.blockActionAuthor,
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: Text(strings.cancel),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(true),
+          child: Text(strings.confirm),
+        ),
+      ],
+      child: Text(author),
+    ),
+  );
+  if (confirmed != true) return;
+  context.read<AppState>().addBlockedAuthor(author);
+  BannerHost.maybeOf(context)?.show(
+    strings.blockAddedName(author),
+    level: BannerLevel.success,
+  );
 }
 
 /// 旧 `M3ECard` 每次打开都带一次轻触觉（`M3EHapticFeedback.light`）；prism 的

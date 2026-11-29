@@ -5,6 +5,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'language.dart';
 import 'theme_mode.dart';
+import 'album_layout.dart';
 
 /// 需要持久化的设置项。
 class AppSettings {
@@ -16,6 +17,9 @@ class AppSettings {
     this.memberInfo,
     this.liquidGlass = true,
     this.language = JmLanguage.system,
+    this.blockedTags = const <String>[],
+    this.blockedAuthors = const <String>[],
+    this.albumLayout = AlbumLayout.list,
   });
 
   /// 主题模式（深浅色记忆就靠它）。
@@ -24,14 +28,23 @@ class AppSettings {
   /// 界面语言；默认跟随系统。
   final JmLanguage language;
 
-  /// 是否开启液态玻璃。
+  /// 是否开启低性能模式。
   ///
-  /// 默认开启；不支持 shader 的设备可在设置页打开「低性能模式」关闭它，
-  /// 整体退回普通填充方案。 Already-saved settings keep their own value.
+  /// 默认关闭（完整玻璃）；打开后液态玻璃切换为省电档（standard：关掉色散与
+  /// 局部磨砂），而不是彻底关闭玻璃。Already-saved settings keep their own value.
   final bool liquidGlass;
 
   /// 搜索历史。
   final List<String> searchHistory;
+
+  /// 被屏蔽的标签：作品含其中任一条就不展示。
+  final List<String> blockedTags;
+
+  /// 被屏蔽的作者：作者命中其中任一条就不展示。
+  final List<String> blockedAuthors;
+
+  /// 漫画列表全局布局偏好（搜索 / 每周 / 收藏等共用）。
+  final AlbumLayout albumLayout;
 
   /// 登录态：`jwttoken`（请求头 `Authorization: Bearer <jwttoken>`）。
   final String? jwtToken;
@@ -54,10 +67,13 @@ class AppSettings {
     JmThemeMode? themeMode,
     JmLanguage? language,
     List<String>? searchHistory,
+    List<String>? blockedTags,
+    List<String>? blockedAuthors,
     String? jwtToken,
     String? avs,
     Map<String, dynamic>? memberInfo,
     bool? liquidGlass,
+    AlbumLayout? albumLayout,
     bool clearSession = false,
   }) {
     if (clearSession) {
@@ -65,17 +81,23 @@ class AppSettings {
         themeMode: themeMode ?? this.themeMode,
         language: language ?? this.language,
         searchHistory: searchHistory ?? this.searchHistory,
+        blockedTags: blockedTags ?? this.blockedTags,
+        blockedAuthors: blockedAuthors ?? this.blockedAuthors,
         liquidGlass: liquidGlass ?? this.liquidGlass,
+        albumLayout: albumLayout ?? this.albumLayout,
       );
     }
     return AppSettings(
       themeMode: themeMode ?? this.themeMode,
       language: language ?? this.language,
       searchHistory: searchHistory ?? this.searchHistory,
+      blockedTags: blockedTags ?? this.blockedTags,
+      blockedAuthors: blockedAuthors ?? this.blockedAuthors,
       jwtToken: jwtToken ?? this.jwtToken,
       avs: avs ?? this.avs,
       memberInfo: memberInfo ?? this.memberInfo,
       liquidGlass: liquidGlass ?? this.liquidGlass,
+      albumLayout: albumLayout ?? this.albumLayout,
     );
   }
 
@@ -88,7 +110,10 @@ class AppSettings {
         other.jwtToken == jwtToken &&
         other.avs == avs &&
         other.liquidGlass == liquidGlass &&
+        other.albumLayout == albumLayout &&
         _sameList(other.searchHistory, searchHistory) &&
+        _sameList(other.blockedTags, blockedTags) &&
+        _sameList(other.blockedAuthors, blockedAuthors) &&
         _sameJson(other.memberInfo, memberInfo);
   }
 
@@ -97,9 +122,12 @@ class AppSettings {
         themeMode,
         language,
         Object.hashAll(searchHistory),
+        Object.hashAll(blockedTags),
+        Object.hashAll(blockedAuthors),
         jwtToken,
         avs,
         liquidGlass,
+        albumLayout,
         memberInfo == null ? null : jsonEncode(memberInfo),
       );
 
@@ -148,6 +176,14 @@ class SettingsStore {
                 ?.whereType<String>()
                 .toList(growable: false) ??
             const <String>[],
+        blockedTags: (map['blockedTags'] as List?)
+                ?.whereType<String>()
+                .toList(growable: false) ??
+            const <String>[],
+        blockedAuthors: (map['blockedAuthors'] as List?)
+                ?.whereType<String>()
+                .toList(growable: false) ??
+            const <String>[],
         jwtToken: map['jwtToken'] as String?,
         avs: map['avs'] as String?,
         memberInfo: member is Map ? member.cast<String, dynamic>() : null,
@@ -155,6 +191,7 @@ class SettingsStore {
         // 「低性能模式」，旧存档里的 liquidGlass=false 是「旧版默认关」，
         // 不该让它把新版的默认开启盖掉，换键后自然回落到 true。
         liquidGlass: map['glassEnabled'] as bool? ?? true,
+        albumLayout: AlbumLayout.fromStorage(map['albumLayout']),
       );
     } catch (_) {
       return AppSettings.defaults;
@@ -169,11 +206,14 @@ class SettingsStore {
       'themeMode': _themeModeName(settings.themeMode),
       'language': settings.language.storageName,
       'searchHistory': settings.searchHistory,
+      'blockedTags': settings.blockedTags,
+      'blockedAuthors': settings.blockedAuthors,
       'jwtToken': settings.jwtToken,
       'avs': settings.avs,
       'memberInfo': settings.memberInfo,
       // 存储键用 glassEnabled（见 read 里的注释），与旧版 liquidGlass 隔离。
       'glassEnabled': settings.liquidGlass,
+      'albumLayout': settings.albumLayout.storageName,
     });
     try {
       // 先写临时文件再改名，避免进程被杀时留下半个 JSON。

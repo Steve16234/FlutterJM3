@@ -34,9 +34,9 @@ const double _buttonSize = 44;
 /// 独立的 iOS 26 液态玻璃圆形图标按钮。
 ///
 /// 顶栏右侧的动作和首页顶部那种「自己排一行」的玻璃按钮都用它：
-/// - 液态玻璃开启（未开低性能模式）：prism 的 [LiquidGlass] 圆形透镜，
-///   色散 + 折射 + 磨砂，和搜索胶囊 / dock 是同一套 shader；
-/// - 关闭（低性能模式）：ios_liquid_glass 的磨砂按钮，走 BackdropFilter，
+/// - 液态玻璃开启（完整档 / 低性能模式的省电档）：prism 的 [LiquidGlass]
+///   圆形透镜，色散 + 折射 + 磨砂，和搜索胶囊 / dock 是同一套 shader；
+/// - 玻璃彻底关闭：ios_liquid_glass 的磨砂按钮，走 BackdropFilter，
 ///   不吃 shader，性能友好。
 ///
 /// 按钮尺寸 44dp，符合 iOS 26 触控目标。
@@ -80,7 +80,7 @@ class GlassIconButton extends StatelessWidget {
 /// 「图标 + 文字」的玻璃胶囊按钮：给顶栏动作加上可见文案。
 ///
 /// 和 [GlassIconButton] 是同一套材质，只是不再裁成圆：液态玻璃下是一枚
-/// pill 透镜（色散 + 折射 + 轻微雾化），低性能模式回落成实底浮层胶囊。
+/// pill 透镜（色散 + 折射 + 轻微雾化），玻璃彻底关闭时回落成实底浮层胶囊。
 /// 高度固定 44dp，文字用 footnote 加粗，和 iOS 26 的工具栏胶囊一致。
 ///
 /// [expanded] 为 false 时文字卷起、按钮缩回 44dp 圆钮，配合 [revealDuration]
@@ -171,7 +171,8 @@ class GlassLabelButton extends StatelessWidget {
     );
 
     final Widget surface;
-    if (LiquidGlassScope.of(context)) {
+    final bool glass = LiquidGlassScope.of(context);
+    if (glass) {
       // 和胶囊顶栏 / 搜索框同一档：弱透镜、不放大内容，只留一点雾化。
       surface = LiquidGlass(
         style: LiquidGlassStyle.pill(scheme).copyWith(blur: 0, hazeBlur: 12),
@@ -186,7 +187,7 @@ class GlassLabelButton extends StatelessWidget {
         child: SizedBox(height: _height, child: content),
       );
     } else {
-      // 低性能模式和刷新圆钮同一档磨砂：走 ios_liquid_glass 的
+      // 玻璃彻底关闭时和刷新圆钮同一档磨砂：走 ios_liquid_glass 的
       // BackdropFilter 回落（而不是不透明实底），日历按钮的磨砂才不会丢。
       // 用 Container 而非 IconButton 版本，因为这里要装「图标 + 文字」。
       surface = ilg.LiquidGlassContainer(
@@ -198,26 +199,41 @@ class GlassLabelButton extends StatelessWidget {
       );
     }
 
+    // 关键修复：LiquidGlass 本身不消费手势，Semantics.onTap 只服务于无障碍、
+    // 不响应真实触摸。玻璃分支若只套 Semantics，点击会「完全没反应」（每周
+    // 必看 / 下载 / 收藏这些带文字的顶栏按钮全部失效）。这里用 opaque 的
+    // GestureDetector 兜住整块 44dp 玻璃面，和圆形图标按钮 _LiquidIcon 一致。
+    // 非玻璃分支的 LiquidGlassContainer 已自带 onTap，不能再叠加，否则双触发。
+    final Widget tappable = glass
+        ? GestureDetector(
+            onTap: onPressed,
+            behavior: HitTestBehavior.opaque,
+            child: surface,
+          )
+        : surface;
+
     return Semantics(
       button: true,
       label: tooltip,
       onTap: onPressed,
-      child: surface,
+      child: tappable,
     );
   }
 }
 
-/// 顶栏：大标题 + 按低性能模式切换档位的玻璃控件。
+/// 顶栏：大标题 + 按玻璃档位切换材质的玻璃控件。
 ///
 /// 档位由全局 [LiquidGlassScope] 决定（设置页「低性能模式」语义反转为
 /// `app.liquidGlass`）：
 ///
-/// - **液态玻璃完全体**（未开低性能模式）：用 prism 的 [LiquidGlass]
-///   （pill 透镜 + 色散 + 折射 + 磨砂，quality 由 [PrismApp] 的 ultra 档
-///   决定），和搜索框、dock 是同一套 shader，真机上有真实折射。
-/// - **磨砂玻璃**（开启低性能模式）：用 ios_liquid_glass 的
+/// - **完整玻璃**（未开低性能模式）：用 prism 的 [LiquidGlass]
+///   （pill 透镜 + 色散 + 折射 + 磨砂，quality 为 ultra 档），和搜索框、
+///   dock 是同一套 shader，真机上有真实折射；
+/// - **省电玻璃**（开启低性能模式）：仍是同一套 prism shader，但 quality
+///   切到 standard 档，关掉色散与局部磨砂，更省电；
+/// - **磨砂玻璃**（彻底关闭玻璃）：用 ios_liquid_glass 的
 ///   [ilg.LiquidGlassIconButton]，它的 frosted fallback 走 BackdropFilter
-///   磨砂，不吃 shader，性能友好。
+///   磨砂，不吃 shader。
 ///
 /// header 本体不画整条玻璃板；顶部一层滚动边缘效果让内容从下方滚过时
 /// 渐进模糊淡出。实现 [PreferredSizeWidget]，直接作为 [PrismScaffold.bar]。

@@ -3,6 +3,7 @@ import 'package:prism_ui/prism_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../state/app_state.dart';
+import '../state/page_visit.dart';
 import '../l10n/l10n.dart';
 import '../l10n/jm_strings.dart';
 import '../ui/icons/icons.dart';
@@ -49,6 +50,8 @@ class _RootShellState extends State<RootShell> {
       _index = index;
       _built[index] = true;
     });
+    // 通知空态插图：页面访问发生变化，切回的页面要重播入场动画。
+    bumpPageVisit();
   }
 
   /// 四个页签的图标与文案；第三页随登录态在「登录 / 我的」之间切换。

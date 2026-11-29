@@ -1,6 +1,8 @@
 package com.Steve1623.FlutterJM3
 
+import android.app.DownloadManager
 import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
 import android.media.MediaScannerConnection
 import android.net.Uri
@@ -19,6 +21,7 @@ import java.util.zip.ZipOutputStream
 
 class MainActivity : FlutterActivity() {
     private val channel = "flutterjm/storage"
+    private val updateChannel = "flutterjm/update"
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -96,6 +99,97 @@ class MainActivity : FlutterActivity() {
                     result.error("STORAGE_ERROR", e.message, null)
                 }
             }
+
+        // ---- 应用更新：打开链接 / 系统下载器下载 APK / 安装 ----
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, updateChannel)
+            .setMethodCallHandler { call, result ->
+                try {
+                    when (call.method) {
+                        "openUrl" -> {
+                            val url = call.argument<String>("url") ?: error("missing url")
+                            startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                            result.success(true)
+                        }
+                        "download" -> {
+                            val url = call.argument<String>("url") ?: error("missing url")
+                            val fileName = call.argument<String>("fileName") ?: "update.apk"
+                            result.success(enqueueDownload(url, fileName))
+                        }
+                        "downloadStatus" -> {
+                            val id = (call.argument<Number>("id") ?: error("missing id")).toLong()
+                            result.success(downloadStatus(id))
+                        }
+                        "install" -> {
+                            val id = (call.argument<Number>("id") ?: error("missing id")).toLong()
+                            installDownloaded(id)
+                            result.success(true)
+                        }
+                        else -> result.notImplemented()
+                    }
+                } catch (e: Exception) {
+                    result.error("UPDATE_ERROR", e.message, null)
+                }
+            }
+    }
+
+    /** 交给系统 DownloadManager：通知栏自带下载进度，无需自己画通知。 */
+    private fun enqueueDownload(url: String, fileName: String): Long {
+        val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        val safeName = fileName.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifEmpty { "update.apk" }
+        val request = DownloadManager.Request(Uri.parse(url))
+            .setTitle(safeName)
+            .setDescription("正在下载更新")
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            .setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, safeName)
+            .setAllowedOverMetered(true)
+            .setAllowedOverRoaming(true)
+        return manager.enqueue(request)
+    }
+
+    /** 查询下载进度：{status, downloaded, total}。 */
+    private fun downloadStatus(id: Long): Map<String, Any> {
+        val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        manager.query(DownloadManager.Query().setFilterById(id))?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val status = cursor.getInt(
+                    cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)
+                )
+                val downloaded = cursor.getLong(
+                    cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
+                )
+                val total = cursor.getLong(
+                    cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
+                )
+                return mapOf("status" to status, "downloaded" to downloaded, "total" to total)
+            }
+        }
+        return mapOf("status" to 16, "downloaded" to 0L, "total" to 0L)
+    }
+
+    /** 调起系统安装器（需要「安装未知应用」权限，由系统弹授权）。 */
+    private fun installDownloaded(id: Long) {
+        val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        var localPath: String? = null
+        manager.query(DownloadManager.Query().setFilterById(id))?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val uriString = cursor.getString(
+                    cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI)
+                )
+                localPath = Uri.parse(uriString).path
+            }
+        }
+        val path = localPath ?: error("下载文件不存在")
+        val file = File(path)
+        require(file.exists()) { "下载文件不存在" }
+        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        startActivity(intent)
     }
 
     /** 真实文件存储目录（应用外部私有目录，免权限，可被 FileProvider 分享）。 */
