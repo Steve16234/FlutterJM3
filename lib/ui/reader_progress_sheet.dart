@@ -182,6 +182,16 @@ class _ProgressControlsState extends State<_ProgressControls> {
       ValueNotifier<_ScrubPreview?>(null);
   OverlayEntry? _bubble;
 
+  /// 气泡是否已经插入 Overlay。
+  ///
+  /// 不能用 `OverlayEntry.mounted` 判断：它表示 entry 的 widget 已经 build，
+  /// 而不是已经进入 Overlay 的 entries。insert 之后要等下一帧 Overlay rebuild
+  /// 才为 true；同一帧内连续收到多个拖动事件（键盘动画、掉帧时很常见）就会
+  /// 重复 insert —— debug 下断言「entry already present」，
+  /// release 下同一个 entry 会在 Overlay 里出现两次，元素树被破坏，
+  /// 之后所有触摸都不再命中，只剩系统返回键可用。
+  bool _bubbleInserted = false;
+
   /// 已经请求过缩略图的页号（避免同一页重复进加载管线）。
   int? _thumbPage;
 
@@ -279,8 +289,9 @@ class _ProgressControlsState extends State<_ProgressControls> {
       thumb: _scrub.value?.thumb,
     );
     final bubble = _bubble ??= OverlayEntry(builder: _bubbleBuilder);
-    if (!bubble.mounted) {
+    if (!_bubbleInserted) {
       Overlay.of(context, rootOverlay: true).insert(bubble);
+      _bubbleInserted = true;
     }
     _loadThumb(page);
   }
@@ -316,8 +327,11 @@ class _ProgressControlsState extends State<_ProgressControls> {
 
   void _hideBubble() {
     _thumbDebounce?.cancel();
-    _bubble?.remove();
+    if (_bubbleInserted) {
+      _bubble?.remove();
+    }
     _bubble = null;
+    _bubbleInserted = false;
     _thumbPage = null;
     _scrub.value = null;
   }

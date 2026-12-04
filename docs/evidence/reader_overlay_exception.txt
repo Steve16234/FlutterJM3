@@ -1,0 +1,50 @@
+EXCEPTION CAUGHT BY GESTURE
+The following assertion was thrown while handling a gesture:
+The specified entry is already present in the target Overlay.
+The OverlayEntry was:
+  OverlayEntry#d0f65(opaque: false; maintainState: false)
+The Overlay the OverlayEntry was trying to insert to was:
+  OverlayState#1c0c5(entries: [OverlayEntry#dacf3(opaque: true; maintainState: false),
+  OverlayEntry#d0f65(opaque: false; maintainState: false)])
+Consider calling remove on the OverlayEntry before inserting it to a different Overlay, or switching
+to the OverlayPortal API to avoid manual OverlayEntry management.
+
+When the exception was thrown, this was the stack:
+#0      OverlayState._debugCanInsertEntry (package:flutter/src/widgets/overlay.dart:698:7)
+#1      OverlayState.insert (package:flutter/src/widgets/overlay.dart:745:12)
+#2      _ProgressControlsState._scrubTo (package:flutterjm/ui/reader_progress_sheet.dart:283:46)
+#3      _SliderState._set (package:prism_ui/slider.dart:110:25)
+#4      _SliderState.build.<anonymous closure>.<anonymous closure> (package:prism_ui/slider.dart:183:36)
+#5      DragGestureRecognizer._checkUpdate.<anonymous closure> (package:flutter/src/gestures/monodrag.dart:871:55)
+#6      GestureRecognizer.invokeCallback (package:flutter/src/gestures/recognizer.dart:362:24)
+#7      DragGestureRecognizer._checkUpdate (package:flutter/src/gestures/monodrag.dart:871:7)
+#8      DragGestureRecognizer._checkDrag (package:flutter/src/gestures/monodrag.dart:827:7)
+#9      DragGestureRecognizer.acceptGesture (package:flutter/src/gestures/monodrag.dart:743:7)
+#10     GestureArenaManager._resolveInFavorOf (package:flutter/src/gestures/arena.dart:291:12)
+#11     GestureArenaManager._resolve (package:flutter/src/gestures/arena.dart:239:11)
+#12     GestureArenaEntry.resolve (package:flutter/src/gestures/arena.dart:55:12)
+#13     OneSequenceGestureRecognizer.resolve (package:flutter/src/gestures/recognizer.dart:468:13)
+#14     DragGestureRecognizer.handleEvent (package:flutter/src/gestures/monodrag.dart:709:15)
+#15     PointerRouter._dispatch (package:flutter/src/gestures/pointer_router.dart:97:12)
+#16     PointerRouter._dispatchEventToRoutes.<anonymous closure> (package:flutter/src/gestures/pointer_router.dart:140:9)
+#17     _LinkedHashMapMixin.forEach (dart:_compact_hash:729:13)
+#18     PointerRouter._dispatchEventToRoutes (package:flutter/src/gestures/pointer_router.dart:138:18)
+#19     PointerRouter.route (package:flutter/src/gestures/pointer_router.dart:128:7)
+#20     GestureBinding.handleEvent (package:flutter/src/gestures/binding.dart:538:19)
+#21     GestureBinding.dispatchEvent (package:flutter/src/gestures/binding.dart:508:22)
+#22     RendererBinding.dispatchEvent (package:flutter/src/rendering/binding.dart:473:11)
+#23     GestureBinding._handlePointerEventImmediately (package:flutter/src/gestures/binding.dart:447:7)
+#24     GestureBinding.handlePointerEvent (package:flutter/src/gestures/binding.dart:404:5)
+#25     GestureBinding._flushPointerEventQueue (package:flutter/src/gestures/binding.dart:351:7)
+#26     GestureBinding._handlePointerDataPacket (package:flutter/src/gestures/binding.dart:310:7)
+#27     _invoke1 (dart:ui/hooks.dart:457:13)
+#28     PlatformDispatcher._dispatchPointerDataPacket (dart:ui/platform_dispatcher.dart:476:7)
+#29     _dispatchPointerDataPacket (dart:ui/hooks.dart:374:31)
+
+Handler: "onUpdate"
+Recognizer:
+  HorizontalDragGestureRecognizer#fac13
+
+Another exception was thrown: The specified entry is already present in the target Overlay.
+Another exception was thrown: The specified entry is already present in the target Overlay.
+...
