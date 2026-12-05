@@ -32,6 +32,12 @@ class PredictiveBackObserver extends NavigatorObserver
   /// 画面照常绘制，但整个 app 都点不动，只有系统返回键还能用。
   PredictiveBackRoute? _gestureRoute;
 
+  /// 手势进行中，接收手势的路由是否已从导航栈移除（[didPop] / [didRemove]）。
+  ///
+  /// 这种路由自己的 `navigator?.didStopUserGesture()` 会因为 navigator 置空而
+  /// 空转，controller 也可能已经 dispose；只能由 observer 把计数放掉。
+  bool _gestureRouteDetached = false;
+
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
     _route = route is ModalRoute<dynamic> ? route : null;
@@ -39,6 +45,7 @@ class PredictiveBackObserver extends NavigatorObserver
 
   @override
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (identical(_gestureRoute, route)) _gestureRouteDetached = true;
     if (identical(_route, route)) {
       _route = previousRoute is ModalRoute<dynamic> ? previousRoute : null;
     }
@@ -53,6 +60,7 @@ class PredictiveBackObserver extends NavigatorObserver
 
   @override
   void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (identical(_gestureRoute, route)) _gestureRouteDetached = true;
     if (identical(_route, route)) _route = null;
     // 不清理 _gestureRoute：手势中路由被移除时，系统还会补一次
     // commit / cancel，还要靠它把手势计数放掉。
@@ -77,6 +85,7 @@ class PredictiveBackObserver extends NavigatorObserver
     // 按钮触发的返回没有手势预览，交给系统正常 pop。
     if (backEvent.isButtonEvent) return false;
     _gestureRoute = route;
+    _gestureRouteDetached = false;
     // 与 Flutter 一致：路由动画值 1 = 完全显示，手势 progress 1 = 返回完成，取反。
     route.handleStartBackGesture(progress: 1 - backEvent.progress);
     return true;
@@ -97,14 +106,16 @@ class PredictiveBackObserver extends NavigatorObserver
 
   void _finishGesture({required bool pops}) {
     final route = _gestureRoute;
+    final detached = _gestureRouteDetached;
     _gestureRoute = null;
+    _gestureRouteDetached = false;
     if (route == null) return;
     // 手势期间路由被移除（连续返回、代码里 pop）时，路由自己的
     // `navigator?.didStopUserGesture()` 会因为 navigator 已置空而空转，
     // 而且它的 controller 可能已经 dispose，再调 handle* 会炸。
     // 这种情况直接由 observer 把计数放掉；只在计数器确实还举着时动它，
     // 避免和路由自己的释放重复扣减。
-    if (route is Route<dynamic> && route.navigator == null) {
+    if (detached) {
       final nav = navigator;
       if (nav != null && nav.userGestureInProgress) nav.didStopUserGesture();
       return;

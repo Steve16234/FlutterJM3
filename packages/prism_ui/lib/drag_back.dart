@@ -268,20 +268,24 @@ mixin DragBackRouteMixin<T> on ModalRoute<T> {
       !popGestureInProgress;
 
   void _startDragBack(Offset origin, Size extent, Axis axis) {
+    // 先取 navigator：路由已经离开导航栈时拖不动，也不该报备手势。
+    final navigator = this.navigator;
+    if (navigator == null) {
+      return;
+    }
     _dragBackActive = true;
     _dragBackHeld = true;
     _dragBackOrigin = origin;
     _dragBackExtent = extent;
     _dragBackAxis = axis;
     _dragBackTranslation = Offset.zero;
-    (_follower ??= _DragFollower(navigator!, _handleFollow)).reset();
+    (_follower ??= _DragFollower(navigator, _handleFollow)).reset();
     _focusBeforeDragBack = (_focusScope?.hasFocus ?? false)
         ? FocusManager.instance.primaryFocus
         : null;
     didStartDragBack();
-    final navigator = this.navigator;
     _userGestureNavigator = navigator;
-    navigator?.didStartUserGesture();
+    navigator.didStartUserGesture();
   }
 
   void _handleFollow() {
