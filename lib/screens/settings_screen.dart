@@ -511,7 +511,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 onPressed: _checkingUpdate ? null : _checkUpdate,
               ),
               SettingRow(
-                glyph: AppGlyphs.link,
+                glyph: AppGlyphs.github,
                 title: strings.settingsGitHub,
                 subtitle: UpdateService.repoUrl,
                 onPressed: () => const UpdatePlatform().openUrl(

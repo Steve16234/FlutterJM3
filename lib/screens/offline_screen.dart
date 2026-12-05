@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart';
 
 import '../core/download_service.dart';
+import '../core/offline_read_source.dart';
 import '../screens/offline_reader_screen.dart';
 import '../screens/share_screen.dart';
 import '../l10n/l10n.dart';
@@ -150,79 +152,190 @@ class _DownloadRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = context.colorScheme;
     final progress = item.total > 0 ? item.progress / item.total : 0.0;
+    // 页数：下载完成用 total，下载中用 progress/total，都没有则不展示。
+    final pageText = item.total > 0
+        ? (item.status == DownloadStatus.downloading
+            ? '${item.progress}/${item.total} ${context.l10n.offlinePageUnit}'
+            : '${item.total} ${context.l10n.offlinePageUnit}')
+        : '';
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      child: Column(
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: Text(
+          // 左边封面预览（3:4 竖版）：直接用已下载的第一页，不走网络。
+          ClipRSuperellipse(
+            borderRadius: BorderRadius.all(Radius.circular(AppCorner.sm)),
+            child: SizedBox(
+              width: 56,
+              height: 74,
+              child: _OfflineCover(item: item),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
                   item.chapterTitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyle.title3.of(context),
+                ),
+                const SizedBox(height: 2),
+                // 作品名 + 页数用同一行小字展示。
+                Text(
+                  pageText.isEmpty
+                      ? item.albumTitle
+                      : '$item.albumTitle · $pageText',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTextStyle.subheadline.of(context),
+                  style: AppTextStyle.caption2.of(context).copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
                 ),
-              ),
-              Row(
-                children: <Widget>[
-                  if (item.status == DownloadStatus.done) ...<Widget>[
-                    TextButton.icon(
-                      onPressed: () => BaseNavigator.push<void>(
-                        context,
-                        OfflineReaderScreen(item: item),
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 4,
+                  runSpacing: 0,
+                  children: <Widget>[
+                    if (item.status == DownloadStatus.done) ...<Widget>[
+                      TextButton.icon(
+                        onPressed: () => BaseNavigator.push<void>(
+                          context,
+                          OfflineReaderScreen(item: item),
+                        ),
+                        icon: GlyphIcon(AppGlyphs.book, size: 18),
+                        label: Text(context.l10n.offlineRead),
                       ),
-                      icon: GlyphIcon(AppGlyphs.book, size: 18),
-                      label: Text(context.l10n.offlineRead),
-                    ),
-                    TextButton.icon(
-                      onPressed: () => BaseNavigator.push<void>(
-                        context,
-                        ShareScreen(item: item),
+                      TextButton.icon(
+                        onPressed: () => BaseNavigator.push<void>(
+                          context,
+                          ShareScreen(item: item),
+                        ),
+                        icon: GlyphIcon(AppGlyphs.share, size: 18),
+                        label: Text(context.l10n.offlineShare),
                       ),
-                      icon: GlyphIcon(AppGlyphs.share, size: 18),
-                      label: Text(context.l10n.offlineShare),
+                    ],
+                    if (item.status == DownloadStatus.failed ||
+                        item.status == DownloadStatus.canceled)
+                      TextButton.icon(
+                        onPressed: () => DownloadService.instance.retry(item),
+                        icon: GlyphIcon(AppGlyphs.refresh, size: 18),
+                        label: Text(context.l10n.retry),
+                      ),
+                    TextButton(
+                      onPressed: () => DownloadService.instance.remove(item),
+                      child: Text(context.l10n.offlineRemove),
                     ),
                   ],
-                  if (item.status == DownloadStatus.failed ||
-                      item.status == DownloadStatus.canceled)
-                    TextButton.icon(
-                      onPressed: () => DownloadService.instance.retry(item),
-                      icon: GlyphIcon(AppGlyphs.refresh, size: 18),
-                      label: Text(context.l10n.retry),
-                    ),
-                  TextButton(
-                    onPressed: () => DownloadService.instance.remove(item),
-                    child: Text(context.l10n.offlineRemove),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: 2),
-          Text(
-            item.albumTitle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppTextStyle.caption2.of(context).copyWith(
-                  color: scheme.onSurfaceVariant,
                 ),
-          ),
-          const SizedBox(height: 6),
-          if (item.status == DownloadStatus.downloading)
-            LinearProgressIndicator(value: item.total > 0 ? progress : null),
-          const SizedBox(height: 4),
-          Text(
-            _statusText(context),
-            style: AppTextStyle.caption2.of(context).copyWith(
-                  color: item.status == DownloadStatus.failed
-                      ? scheme.error
-                      : scheme.onSurfaceVariant,
+                if (item.status == DownloadStatus.downloading)
+                  LinearProgressIndicator(value: item.total > 0 ? progress : null),
+                const SizedBox(height: 2),
+                Text(
+                  _statusText(context),
+                  style: AppTextStyle.caption2.of(context).copyWith(
+                        color: item.status == DownloadStatus.failed
+                            ? scheme.error
+                            : scheme.onSurfaceVariant,
+                      ),
                 ),
+              ],
+            ),
           ),
         ],
       ),
+    );
+  }
+}
+
+/// 离线章节封面：直接用已下载的第一页（下载回来第一页就是封面），完全不走网络。
+/// 复用 [OfflineReadSource] 的解码与 PageCache 引用计数，dispose 时归还引用。
+class _OfflineCover extends StatefulWidget {
+  const _OfflineCover({required this.item});
+
+  final DownloadItem item;
+
+  @override
+  State<_OfflineCover> createState() => _OfflineCoverState();
+}
+
+class _OfflineCoverState extends State<_OfflineCover> {
+  late OfflineReadSource _source = OfflineReadSource(widget.item);
+  ui.Image? _image;
+  String? _heldPath;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  @override
+  void didUpdateWidget(covariant _OfflineCover oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.item.key != widget.item.key) {
+      _release();
+      _image = null;
+      _source = OfflineReadSource(widget.item);
+      unawaited(_load());
+    }
+  }
+
+  @override
+  void dispose() {
+    _release();
+    super.dispose();
+  }
+
+  void _release() {
+    final path = _heldPath;
+    if (path == null) return;
+    _heldPath = null;
+    _source.release(path);
+  }
+
+  Future<void> _load() async {
+    try {
+      final pages = await _source.pages();
+      if (pages.isEmpty) return;
+      final first = pages.first;
+      final image = await _source.loadPage(first);
+      if (!mounted || widget.item.key != _source.download.key) {
+        _source.release(first);
+        return;
+      }
+      _release();
+      _heldPath = first;
+      if (mounted) setState(() => _image = image);
+    } catch (_) {
+      // 本地页还没下完 / 已丢失：留空占位，不影响其余信息展示。
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.colorScheme;
+    final fill = context.raisedSurfaceLevel.next.colorOf(scheme);
+    final image = _image;
+    return ColoredBox(
+      color: fill,
+      child: image == null
+          ? Center(
+              child: GlyphIcon(
+                AppGlyphs.photos,
+                size: 20,
+                color: scheme.onSurfaceVariant.opacity38,
+              ),
+            )
+          : RawImage(
+              image: image,
+              fit: BoxFit.cover,
+              filterQuality: FilterQuality.medium,
+            ),
     );
   }
 }

@@ -259,6 +259,8 @@ class JmStrings {
           .replaceAll('{done}', '$done')
           .replaceAll('{total}', '$total')
           .replaceAll('{method}', method);
+  /// 页数单位（离线卡片的小字里用）。
+  String get offlinePageUnit => _v('offlinePageUnit');
   String get offlineDownloadingNow => _v('offlineDownloadingNow');
   String get offlineQueued => _v('offlineQueued');
   String get offlineDone => _v('offlineDone');
@@ -650,6 +652,7 @@ const Map<String, String> _zhHans = <String, String>{
   'offlineDownloadingNow': '下载中…',
   'offlineQueued': '排队中',
   'offlineDone': '已完成',
+  'offlinePageUnit': '页',
   'offlineCancelled': '已取消',
   'offlineFailed': '失败：{error}',
   'offlineRead': '阅读',
@@ -930,6 +933,7 @@ const Map<String, String> _zhHant = <String, String>{
   'offlineDownloadingNow': '下載中…',
   'offlineQueued': '排隊中',
   'offlineDone': '已完成',
+  'offlinePageUnit': '頁',
   'offlineCancelled': '已取消',
   'offlineFailed': '失敗：{error}',
   'offlineRead': '閱讀',
@@ -1212,6 +1216,7 @@ const Map<String, String> _en = <String, String>{
   'offlineDownloadingNow': 'Downloading…',
   'offlineQueued': 'Queued',
   'offlineDone': 'Done',
+  'offlinePageUnit': 'pages',
   'offlineCancelled': 'Cancelled',
   'offlineFailed': 'Failed: {error}',
   'offlineRead': 'Read',
@@ -1486,6 +1491,7 @@ const Map<String, String> _ja = <String, String>{
   'offlineDownloadingNow': 'ダウンロード中…',
   'offlineQueued': '待機中',
   'offlineDone': '完了',
+  'offlinePageUnit': 'ページ',
   'offlineCancelled': 'キャンセル済み',
   'offlineFailed': '失敗: {error}',
   'offlineRead': '読む',
