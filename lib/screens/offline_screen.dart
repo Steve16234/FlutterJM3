@@ -158,6 +158,17 @@ class _DownloadRow extends StatelessWidget {
             ? '${item.progress}/${item.total} ${context.l10n.offlinePageUnit}'
             : '${item.total} ${context.l10n.offlinePageUnit}')
         : '';
+    // 标题用作品名（放大），章节名不再是主标题；页数用小子。
+    final titleText =
+        item.albumTitle.isNotEmpty ? item.albumTitle : item.chapterTitle;
+    final chapterLabel = item.chapterTitle.trim();
+    // 章节名只在能补充信息时保留：单章的「全本（60 页）」本身已含页数，不重复。
+    final showChapter = chapterLabel.isNotEmpty &&
+        chapterLabel != titleText &&
+        (pageText.isEmpty || !chapterLabel.contains(pageText));
+    final subtitleText = pageText.isEmpty
+        ? (showChapter ? chapterLabel : '')
+        : (showChapter ? '$pageText · $chapterLabel' : pageText);
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -179,23 +190,23 @@ class _DownloadRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  item.chapterTitle,
+                  titleText,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyle.title3.of(context),
                 ),
-                const SizedBox(height: 2),
-                // 作品名 + 页数用同一行小字展示。
-                Text(
-                  pageText.isEmpty
-                      ? item.albumTitle
-                      : '$item.albumTitle · $pageText',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyle.caption2.of(context).copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                ),
+                if (subtitleText.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: 2),
+                  // 页数（以及可选的章节名）用小字展示。
+                  Text(
+                    subtitleText,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyle.caption2.of(context).copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                  ),
+                ],
                 const SizedBox(height: 4),
                 Wrap(
                   spacing: 4,

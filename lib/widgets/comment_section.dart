@@ -113,7 +113,16 @@ class _CommentSectionState extends State<CommentSection> {
   @override
   Widget build(BuildContext context) {
     final scheme = context.colorScheme;
-    final imgHost = context.watch<AppState>().imgHost;
+    final app = context.watch<AppState>();
+    final imgHost = app.imgHost;
+    final blockedWords = app.blockedCommentWords;
+    // 规则变化时 watch 会触发重建，已经加载的评论也会立刻按新词过滤。
+    final visible = blockedWords.isEmpty
+        ? _items
+        : _items
+            .where((comment) => !app.isCommentBlocked(comment.content))
+            .toList(growable: false);
+    final hidden = _items.length - visible.length;
     final count = _total > 0 ? _total : widget.totalHint;
 
     return Column(
@@ -185,24 +194,67 @@ class _CommentSectionState extends State<CommentSection> {
                   ),
             ),
           )
+        else if (visible.isEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            child: Row(
+              children: <Widget>[
+                GlyphIcon(
+                  AppGlyphs.block,
+                  size: 18,
+                  color: scheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    context.l10n.commentBlockedNotice(hidden),
+                    style: AppTextStyle.footnote.of(context).copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                  ),
+                ),
+              ],
+            ),
+          )
         else
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                for (var i = 0; i < _items.length; i++)
+                for (var i = 0; i < visible.length; i++)
                   Padding(
                     padding: EdgeInsets.only(
-                      bottom: i == _items.length - 1 ? 0 : 8,
+                      bottom: i == visible.length - 1 ? 0 : 8,
                     ),
                     child: _CommentTile(
-                      key: ValueKey<String>(_items[i].id),
-                      comment: _items[i],
+                      key: ValueKey<String>(visible[i].id),
+                      comment: visible[i],
                       albumId: widget.albumId,
                       imgHost: imgHost,
                     ),
                   ),
+                if (hidden > 0) ...<Widget>[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: <Widget>[
+                      GlyphIcon(
+                        AppGlyphs.block,
+                        size: 14,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          context.l10n.commentBlockedNotice(hidden),
+                          style: AppTextStyle.caption2.of(context).copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),

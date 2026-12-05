@@ -160,3 +160,29 @@ String? findMatchedBlockTerm({
   }
   return null;
 }
+
+/// 评论正文命中的第一个评论屏蔽词（原样，未归一化），未命中返回 null。
+///
+/// 评论屏蔽词与标签/标题使用同一套子串匹配：忽略大小写、去首尾空白。
+String? findMatchedCommentWord({
+  required String content,
+  required Iterable<String> blockedWords,
+}) {
+  final normalizedContent = normalizeBlockTerm(content);
+  if (normalizedContent.isEmpty) return null;
+  for (final word in blockedWords) {
+    final normalized = normalizeBlockTerm(word);
+    if (normalized.isNotEmpty && normalizedContent.contains(normalized)) {
+      return word;
+    }
+  }
+  return null;
+}
+
+/// 评论正文是否命中评论屏蔽词。
+bool isCommentBlocked({
+  required String content,
+  required Iterable<String> blockedWords,
+}) =>
+    findMatchedCommentWord(content: content, blockedWords: blockedWords) !=
+    null;

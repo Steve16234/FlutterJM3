@@ -9,6 +9,7 @@ import 'package:prism_ui/prism_ui.dart';
 import '../core/reader_tip_store.dart';
 import '../l10n/l10n.dart';
 import 'glass_capsule.dart';
+import 'icons/icons.dart';
 
 /// 阅读器底部进度胶囊：可拖动滑杆跳页，也可点页码直接输入页数。
 ///
@@ -287,6 +288,7 @@ class _ProgressControlsState extends State<_ProgressControls> {
       ),
       // 换页时先留着旧图：新图落地前窗户不会突然空掉（AnimatedSwitcher 再淡入）。
       thumb: _scrub.value?.thumb,
+      loading: _scrub.value?.loading ?? false,
     );
     final bubble = _bubble ??= OverlayEntry(builder: _bubbleBuilder);
     if (!_bubbleInserted) {
@@ -311,17 +313,35 @@ class _ProgressControlsState extends State<_ProgressControls> {
     _thumbDebounce = Timer(_thumbSettle, () {
       if (!mounted) return;
       _thumbPage = page;
-      unawaited(provider(page).then((image) {
+      // 先进入 loading：气泡显示小转圈；拿到图或失败后一定要退出 loading，
+      // 否则离线阅读等没有缩略图来源的场景会一直转圈。
+      final before = _scrub.value;
+      if (before != null) {
+        _scrub.value = (
+          page: before.page,
+          center: before.center,
+          thumb: before.thumb,
+          loading: true,
+        );
+      }
+      unawaited(() async {
+        ui.Image? image;
+        try {
+          image = await provider(page);
+        } catch (_) {
+          image = null;
+        }
         if (!mounted || _thumbPage != page) return;
         final current = _scrub.value;
         if (current == null) return;
-        if (image == null && current.thumb != null) return;
         _scrub.value = (
           page: current.page,
           center: current.center,
-          thumb: image,
+          // 加载失败时若之前有图，继续留着旧图，避免气泡突然空掉。
+          thumb: image ?? current.thumb,
+          loading: false,
         );
-      }));
+      }());
     });
   }
 
@@ -366,7 +386,11 @@ class _ProgressControlsState extends State<_ProgressControls> {
                   child: child,
                 ),
               ),
-              child: _ScrubBubble(page: preview.page, thumb: preview.thumb),
+              child: _ScrubBubble(
+                page: preview.page,
+                thumb: preview.thumb,
+                loading: preview.loading,
+              ),
             ),
           ),
         );
@@ -447,15 +471,28 @@ class _ProgressControlsState extends State<_ProgressControls> {
 }
 
 /// 拖动中的预览：页号 + 滑杆指针对应的全局锚点。
-typedef _ScrubPreview = ({int page, Offset center, ui.Image? thumb});
+typedef _ScrubPreview = ({
+  int page,
+  Offset center,
+  ui.Image? thumb,
+  bool loading,
+});
 
 /// 拖动时浮在滑杆上方的「第 N 页」小窗户（深底浅字，和 prism 自带的
 /// 滑杆标签同一套配色，只是搬到了胶囊外面）。
 class _ScrubBubble extends StatelessWidget {
-  const _ScrubBubble({required this.page, this.thumb});
+  const _ScrubBubble({
+    required this.page,
+    this.thumb,
+    this.loading = false,
+  });
 
   final int page;
   final ui.Image? thumb;
+
+  /// 缩略图是否正在加载。没有图片来源（离线阅读等）或加载失败时为 false，
+  /// 此时显示静态占位图标而不是一直转圈。
+  final bool loading;
 
   @override
   Widget build(BuildContext context) {
@@ -496,9 +533,17 @@ class _ScrubBubble extends StatelessWidget {
                       ),
                     ),
                     child: image == null
-                        ? const Center(
-                            key: ValueKey<String>('placeholder'),
-                            child: ActivityIndicator(size: 20),
+                        ? Center(
+                            key: ValueKey<String>(
+                              loading ? 'loading' : 'placeholder',
+                            ),
+                            child: loading
+                                ? const ActivityIndicator(size: 20)
+                                : GlyphIcon(
+                                    AppGlyphs.book,
+                                    size: 28,
+                                    color: scheme.onSurfaceVariant,
+                                  ),
                           )
                         : SizedBox.expand(
                             key: ValueKey<int>(page),

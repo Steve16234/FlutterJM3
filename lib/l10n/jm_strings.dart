@@ -120,6 +120,16 @@ class JmStrings {
   String get blockAddAuthor => _v('blockAddAuthor');
   String get blockEmptyTags => _v('blockEmptyTags');
   String get blockEmptyAuthors => _v('blockEmptyAuthors');
+  String get blockCommentWords => _v('blockCommentWords');
+  String get blockCommentWordHint => _v('blockCommentWordHint');
+  String get blockAddCommentWord => _v('blockAddCommentWord');
+  String get blockEmptyCommentWords => _v('blockEmptyCommentWords');
+  String get blockLongPressHint => _v('blockLongPressHint');
+  String get blockConfirmTagTitle => _v('blockConfirmTagTitle');
+  String blockConfirmTagBody(String tag) =>
+      _v('blockConfirmTagBody').replaceAll('{tag}', tag);
+  String commentBlockedNotice(int count) =>
+      _v('commentBlockedNotice').replaceAll('{count}', '$count');
   String get blockActionTag => _v('blockActionTag');
   String get blockActionAuthor => _v('blockActionAuthor');
   String get blockAdded => _v('blockAdded');
@@ -510,7 +520,7 @@ const Map<String, String> _zhHans = <String, String>{
   'settingsDisclaimerBody': '本应用仅用于技术演示，数据来自第三方公开网关，内容版权归原作者所有。',
   'settingsLanguage': '语言',
   'settingsBlock': '内容屏蔽',
-  'settingsBlockSubtitle': '隐藏含指定标签或作者的作品',
+  'settingsBlockSubtitle': '隐藏含指定标签或作者的作品，并屏蔽含指定词的评论',
   'blockTags': '屏蔽标签',
   'blockAuthors': '屏蔽作者',
   'blockTagHint': '含这些标签的作品将不展示',
@@ -519,6 +529,14 @@ const Map<String, String> _zhHans = <String, String>{
   'blockAddAuthor': '添加作者',
   'blockEmptyTags': '还没有屏蔽任何标签',
   'blockEmptyAuthors': '还没有屏蔽任何作者',
+  'blockCommentWords': '评论屏蔽词',
+  'blockCommentWordHint': '含这些词的评论将不展示',
+  'blockAddCommentWord': '添加评论屏蔽词',
+  'blockEmptyCommentWords': '还没有屏蔽任何评论词',
+  'blockLongPressHint': '在作品详情页长按标签可屏蔽标签，长按作品卡片可屏蔽作者',
+  'blockConfirmTagTitle': '屏蔽这个标签？',
+  'blockConfirmTagBody': '含「{tag}」的作品将不再展示，可在「内容屏蔽」中取消。',
+  'commentBlockedNotice': '已屏蔽 {count} 条含屏蔽词的评论',
   'blockActionTag': '屏蔽此标签',
   'blockActionAuthor': '屏蔽此作者',
   'blockAdded': '已加入屏蔽列表',
@@ -804,7 +822,7 @@ const Map<String, String> _zhHant = <String, String>{
   'settingsDisclaimerBody': '本應用僅供技術演示，資料來自第三方公開閘道，內容版權歸原作者所有。',
   'settingsLanguage': '語言',
   'settingsBlock': '內容屏蔽',
-  'settingsBlockSubtitle': '隱藏含指定標籤或作者的作品',
+  'settingsBlockSubtitle': '隱藏含指定標籤或作者的作品，並屏蔽含指定詞的評論',
   'blockTags': '屏蔽標籤',
   'blockAuthors': '屏蔽作者',
   'blockTagHint': '含這些標籤的作品將不展示',
@@ -813,6 +831,14 @@ const Map<String, String> _zhHant = <String, String>{
   'blockAddAuthor': '新增作者',
   'blockEmptyTags': '還沒有屏蔽任何標籤',
   'blockEmptyAuthors': '還沒有屏蔽任何作者',
+  'blockCommentWords': '評論屏蔽詞',
+  'blockCommentWordHint': '含這些詞的評論將不展示',
+  'blockAddCommentWord': '新增評論屏蔽詞',
+  'blockEmptyCommentWords': '還沒有屏蔽任何評論詞',
+  'blockLongPressHint': '在作品詳情頁長按標籤可屏蔽標籤，長按作品卡片可屏蔽作者',
+  'blockConfirmTagTitle': '屏蔽這個標籤？',
+  'blockConfirmTagBody': '含「{tag}」的作品將不再展示，可在「內容屏蔽」中取消。',
+  'commentBlockedNotice': '已屏蔽 {count} 條含屏蔽詞的評論',
   'blockActionTag': '屏蔽此標籤',
   'blockActionAuthor': '屏蔽此作者',
   'blockAdded': '已加入屏蔽列表',
@@ -1094,7 +1120,8 @@ const Map<String, String> _en = <String, String>{
           'gateways and all content remains the property of its authors.',
   'settingsLanguage': 'Language',
   'settingsBlock': 'Content block',
-  'settingsBlockSubtitle': 'Hide works with blocked tags or authors',
+  'settingsBlockSubtitle':
+      'Hide works with blocked tags or authors, and comments with blocked words',
   'blockTags': 'Blocked tags',
   'blockAuthors': 'Blocked authors',
   'blockTagHint': 'Works with these tags will be hidden',
@@ -1103,6 +1130,16 @@ const Map<String, String> _en = <String, String>{
   'blockAddAuthor': 'Add author',
   'blockEmptyTags': 'No blocked tags yet',
   'blockEmptyAuthors': 'No blocked authors yet',
+  'blockCommentWords': 'Blocked comment words',
+  'blockCommentWordHint': 'Comments containing these words will be hidden',
+  'blockAddCommentWord': 'Add comment word',
+  'blockEmptyCommentWords': 'No blocked comment words yet',
+  'blockLongPressHint': 'Long-press a tag on an album page to block the tag, '
+      'or long-press an album card to block its author',
+  'blockConfirmTagTitle': 'Block this tag?',
+  'blockConfirmTagBody':
+      'Works containing “{tag}” will be hidden. You can undo this in Content block.',
+  'commentBlockedNotice': '{count} comments hidden by blocked words',
   'blockActionTag': 'Block this tag',
   'blockActionAuthor': 'Block this author',
   'blockAdded': 'Added to block list',
@@ -1370,7 +1407,7 @@ const Map<String, String> _ja = <String, String>{
       'コンテンツの著作権は原作者に帰属します。',
   'settingsLanguage': '言語',
   'settingsBlock': 'コンテンツブロック',
-  'settingsBlockSubtitle': '指定したタグや作者の作品を非表示にします',
+  'settingsBlockSubtitle': '指定したタグや作者の作品を非表示にし、指定した語を含むコメントをブロックします',
   'blockTags': 'ブロックするタグ',
   'blockAuthors': 'ブロックする作者',
   'blockTagHint': 'これらのタグを含む作品は表示されません',
@@ -1379,6 +1416,15 @@ const Map<String, String> _ja = <String, String>{
   'blockAddAuthor': '作者を追加',
   'blockEmptyTags': 'ブロック中のタグはありません',
   'blockEmptyAuthors': 'ブロック中の作者はいません',
+  'blockCommentWords': 'コメントのブロック語',
+  'blockCommentWordHint': 'これらの語を含むコメントは表示されません',
+  'blockAddCommentWord': 'ブロック語を追加',
+  'blockEmptyCommentWords': 'ブロック中のコメント語はありません',
+  'blockLongPressHint': '作品詳細ページでタグを長押しするとタグを、作品カードを長押しすると作者をブロックできます',
+  'blockConfirmTagTitle': 'このタグをブロックしますか？',
+  'blockConfirmTagBody':
+      '「{tag}」を含む作品は表示されなくなります。「コンテンツブロック」で解除できます。',
+  'commentBlockedNotice': 'ブロック語を含むコメントを {count} 件非表示にしました',
   'blockActionTag': 'このタグをブロック',
   'blockActionAuthor': 'この作者をブロック',
   'blockAdded': 'ブロックリストに追加しました',

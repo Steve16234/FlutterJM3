@@ -49,6 +49,12 @@ class _OfflineReaderScreenState extends State<OfflineReaderScreen>
   int? _restoredPage;
   bool _restoredProgress = false;
 
+  /// 进度条拖动预览用的缩略图（自持小图，不占用原图的 PageCache 引用）。
+  final Map<int, ui.Image> _thumbs = <int, ui.Image>{};
+  final List<int> _thumbOrder = <int>[];
+  static const int _thumbCacheLimit = 6;
+  static const int _thumbMaxSide = 320;
+
   @override
   void initState() {
     super.initState();
@@ -112,6 +118,11 @@ class _OfflineReaderScreenState extends State<OfflineReaderScreen>
     );
     _controller.removeListener(_onScroll);
     _controller.dispose();
+    for (final thumb in _thumbs.values) {
+      thumb.dispose();
+    }
+    _thumbs.clear();
+    _thumbOrder.clear();
     super.dispose();
   }
 
@@ -174,6 +185,57 @@ class _OfflineReaderScreenState extends State<OfflineReaderScreen>
     );
   }
 
+  /// 进度条拖动气泡的缩略图：从本地已下载页解码，再缩小成小图。
+  ///
+  /// 和在线阅读器一致：借来的整页原图在缩小时就归还 PageCache，只保留最近
+  /// 几张小图，避免快速拖动时把整章原图都钉在内存里。
+  Future<ui.Image?> _thumbnailOf(int page) async {
+    if (page < 1 || page > _pages.length) return null;
+    final cached = _thumbs[page];
+    if (cached != null) return cached;
+    final path = _pages[page - 1];
+    ui.Image? thumb;
+    try {
+      final full = await _source.loadPage(path);
+      try {
+        thumb = _shrinkForPreview(full);
+      } finally {
+        _source.release(path);
+      }
+    } catch (_) {
+      return null;
+    }
+    if (!mounted) {
+      thumb?.dispose();
+      return null;
+    }
+    if (thumb == null) return null;
+    _thumbs[page] = thumb;
+    _thumbOrder.add(page);
+    while (_thumbOrder.length > _thumbCacheLimit) {
+      final old = _thumbOrder.removeAt(0);
+      _thumbs.remove(old)?.dispose();
+    }
+    return thumb;
+  }
+
+  ui.Image? _shrinkForPreview(ui.Image src) {
+    if (src.width < 1 || src.height < 1) return null;
+    final longest = math.max(src.width, src.height);
+    final scale = math.min(1.0, _thumbMaxSide / longest);
+    final targetWidth = math.max(1, (src.width * scale).round());
+    final targetHeight = math.max(1, (src.height * scale).round());
+    final recorder = ui.PictureRecorder();
+    final canvas = ui.Canvas(recorder);
+    canvas.drawImageRect(
+      src,
+      ui.Rect.fromLTWH(0, 0, src.width.toDouble(), src.height.toDouble()),
+      ui.Rect.fromLTWH(0, 0, targetWidth.toDouble(), targetHeight.toDouble()),
+      ui.Paint()..filterQuality = ui.FilterQuality.medium,
+    );
+    return recorder.endRecording().toImageSync(targetWidth, targetHeight);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Theme(
@@ -219,6 +281,7 @@ class _OfflineReaderScreenState extends State<OfflineReaderScreen>
                           bottom: MediaQuery.paddingOf(context).bottom + 8,
                         ),
                         onJump: _jumpToPage,
+                        thumbnailOf: _thumbnailOf,
                       ),
                     ),
                   ],

@@ -662,11 +662,30 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
     );
   }
 
-  /// 长按标签 → 加入屏蔽列表（下次含该标签的作品不再展示）。
-  void _blockTag(String tag) {
+  /// 长按标签 → 先确认，再加入屏蔽列表（下次含该标签的作品不再展示）。
+  Future<void> _blockTag(String tag) async {
+    final strings = context.l10n;
+    final confirmed = await showFloatingDialog<bool>(
+      context: context,
+      child: AlertDialog(
+        title: strings.blockConfirmTagTitle,
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(strings.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(strings.blockActionTag),
+          ),
+        ],
+        child: Text(strings.blockConfirmTagBody(tag)),
+      ),
+    );
+    if (confirmed != true || !mounted) return;
     context.read<AppState>().addBlockedTag(tag);
     BannerHost.maybeOf(context)?.show(
-      context.l10n.blockAddedName(tag),
+      strings.blockAddedName(tag),
       level: BannerLevel.success,
     );
   }

@@ -74,6 +74,9 @@ class AppState extends ChangeNotifier {
   final List<String> _blockedTags = <String>[];
   final List<String> _blockedAuthors = <String>[];
 
+  /// 评论屏蔽词：评论正文含其中任一条就不展示。
+  final List<String> _blockedCommentWords = <String>[];
+
   /// 本地浏览历史（最近阅读在前）。纯本地，未登录也记录。
   final List<HistoryEntry> _history = <HistoryEntry>[];
 
@@ -164,6 +167,10 @@ class AppState extends ChangeNotifier {
   /// 被屏蔽的作者（只读视图）。
   List<String> get blockedAuthors => List<String>.unmodifiable(_blockedAuthors);
 
+  /// 评论屏蔽词（只读视图）。
+  List<String> get blockedCommentWords =>
+      List<String>.unmodifiable(_blockedCommentWords);
+
   /// 本地浏览历史（最近阅读在前）。
   List<HistoryEntry> get history => List<HistoryEntry>.unmodifiable(_history);
 
@@ -208,6 +215,12 @@ class AppState extends ChangeNotifier {
         tags: tags,
         authors: authors,
         title: title,
+      );
+
+  /// 评论正文是否命中评论屏蔽词。
+  bool isCommentBlocked(String content) => content_block.isCommentBlocked(
+        content: content,
+        blockedWords: _blockedCommentWords,
       );
 
   /// 图片 CDN 根地址。
@@ -330,6 +343,9 @@ class AppState extends ChangeNotifier {
       _blockedAuthors
         ..clear()
         ..addAll(saved.blockedAuthors);
+      _blockedCommentWords
+        ..clear()
+        ..addAll(saved.blockedCommentWords);
       content_block.ContentBlockRules.instance.replace(
         tags: _blockedTags,
         authors: _blockedAuthors,
@@ -460,6 +476,22 @@ class AppState extends ChangeNotifier {
 
   void removeBlockedAuthor(String author) {
     if (!_blockedAuthors.remove(author)) return;
+    _dirty = true;
+    notifyListeners();
+    unawaited(_persist());
+  }
+
+  void addBlockedCommentWord(String word) {
+    final value = word.trim();
+    if (value.isEmpty || _blockedCommentWords.contains(value)) return;
+    _blockedCommentWords.add(value);
+    _dirty = true;
+    notifyListeners();
+    unawaited(_persist());
+  }
+
+  void removeBlockedCommentWord(String word) {
+    if (!_blockedCommentWords.remove(word)) return;
     _dirty = true;
     notifyListeners();
     unawaited(_persist());
@@ -664,6 +696,7 @@ class AppState extends ChangeNotifier {
             searchHistory: List<String>.of(_searchHistory),
             blockedTags: List<String>.of(_blockedTags),
             blockedAuthors: List<String>.of(_blockedAuthors),
+            blockedCommentWords: List<String>.of(_blockedCommentWords),
             jwtToken: client.jwtToken,
             avs: client.avs,
             memberInfo: client.memberInfo,

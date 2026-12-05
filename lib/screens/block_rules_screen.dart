@@ -55,6 +55,16 @@ class _BlockRulesScreenState extends State<BlockRulesScreen> {
     _banner(context.l10n.blockAddedName(value));
   }
 
+  Future<void> _addCommentWord() async {
+    final value = await _prompt(
+      context.l10n.blockAddCommentWord,
+      context.l10n.blockCommentWordHint,
+    );
+    if (value == null || !mounted) return;
+    context.read<AppState>().addBlockedCommentWord(value);
+    _banner(context.l10n.blockAddedName(value));
+  }
+
   void _banner(String message) {
     BannerHost.maybeOf(context)?.show(message, level: BannerLevel.success);
   }
@@ -65,6 +75,7 @@ class _BlockRulesScreenState extends State<BlockRulesScreen> {
     final strings = context.l10n;
     final tags = app.blockedTags;
     final authors = app.blockedAuthors;
+    final commentWords = app.blockedCommentWords;
 
     return JmPage(
       title: strings.settingsBlock,
@@ -78,6 +89,13 @@ class _BlockRulesScreenState extends State<BlockRulesScreen> {
           32,
         ),
         children: <Widget>[
+          // 快捷屏蔽提示：详情页长按标签直接加入这里。
+          SettingRow(
+            glyph: AppGlyphs.info,
+            title: strings.blockLongPressHint,
+          ),
+          const SizedBox(height: 8),
+
           // ---- 标签 ----
           SectionHeader(title: strings.blockTags),
           SectionCard(
@@ -138,6 +156,39 @@ class _BlockRulesScreenState extends State<BlockRulesScreen> {
                 glyph: AppGlyphs.add,
                 title: strings.blockAddAuthor,
                 onPressed: _addAuthor,
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 24),
+
+          // ---- 评论屏蔽词 ----
+          SectionHeader(title: strings.blockCommentWords),
+          SectionCard(
+            children: <Widget>[
+              if (commentWords.isEmpty)
+                SettingRow(
+                  title: strings.blockEmptyCommentWords,
+                  subtitle: strings.blockCommentWordHint,
+                )
+              else
+                for (final word in commentWords)
+                  SettingRow(
+                    glyph: AppGlyphs.comment,
+                    title: word,
+                    trailing: IconButton(
+                      tooltip: strings.blockRemoved,
+                      onPressed: () {
+                        app.removeBlockedCommentWord(word);
+                        _banner(strings.blockRemoved);
+                      },
+                      icon: const GlyphIcon(AppGlyphs.delete),
+                    ),
+                  ),
+              SettingRow(
+                glyph: AppGlyphs.add,
+                title: strings.blockAddCommentWord,
+                onPressed: _addCommentWord,
               ),
             ],
           ),

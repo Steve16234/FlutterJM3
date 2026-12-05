@@ -99,6 +99,23 @@ void main() {
     second.dispose();
   });
 
+  test('评论屏蔽词会持久化并参与评论过滤', () async {
+    final first = AppState(settings: SettingsStore(directory: tmp));
+    await first.restoreSettings();
+    first.addBlockedCommentWord('加群');
+    first.addBlockedCommentWord('  广告  ');
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    expect(first.blockedCommentWords, <String>['加群', '广告']);
+    first.dispose();
+
+    final second = AppState(settings: SettingsStore(directory: tmp));
+    await second.restoreSettings();
+    expect(second.blockedCommentWords, <String>['加群', '广告']);
+    expect(second.isCommentBlocked('加群领福利'), isTrue);
+    expect(second.isCommentBlocked('正常讨论剧情'), isFalse);
+    second.dispose();
+  });
+
   test('清空搜索历史也会落盘', () async {
     final first = AppState(settings: SettingsStore(directory: tmp));
     await first.restoreSettings();

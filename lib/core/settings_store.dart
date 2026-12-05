@@ -19,6 +19,7 @@ class AppSettings {
     this.language = JmLanguage.system,
     this.blockedTags = const <String>[],
     this.blockedAuthors = const <String>[],
+    this.blockedCommentWords = const <String>[],
     this.albumLayout = AlbumLayout.list,
   });
 
@@ -42,6 +43,9 @@ class AppSettings {
 
   /// 被屏蔽的作者：作者命中其中任一条就不展示。
   final List<String> blockedAuthors;
+
+  /// 被屏蔽的评论词：评论正文含其中任一条就不展示。
+  final List<String> blockedCommentWords;
 
   /// 漫画列表全局布局偏好（搜索 / 每周 / 收藏等共用）。
   final AlbumLayout albumLayout;
@@ -69,6 +73,7 @@ class AppSettings {
     List<String>? searchHistory,
     List<String>? blockedTags,
     List<String>? blockedAuthors,
+    List<String>? blockedCommentWords,
     String? jwtToken,
     String? avs,
     Map<String, dynamic>? memberInfo,
@@ -83,6 +88,8 @@ class AppSettings {
         searchHistory: searchHistory ?? this.searchHistory,
         blockedTags: blockedTags ?? this.blockedTags,
         blockedAuthors: blockedAuthors ?? this.blockedAuthors,
+        blockedCommentWords:
+            blockedCommentWords ?? this.blockedCommentWords,
         liquidGlass: liquidGlass ?? this.liquidGlass,
         albumLayout: albumLayout ?? this.albumLayout,
       );
@@ -93,6 +100,7 @@ class AppSettings {
       searchHistory: searchHistory ?? this.searchHistory,
       blockedTags: blockedTags ?? this.blockedTags,
       blockedAuthors: blockedAuthors ?? this.blockedAuthors,
+      blockedCommentWords: blockedCommentWords ?? this.blockedCommentWords,
       jwtToken: jwtToken ?? this.jwtToken,
       avs: avs ?? this.avs,
       memberInfo: memberInfo ?? this.memberInfo,
@@ -114,6 +122,7 @@ class AppSettings {
         _sameList(other.searchHistory, searchHistory) &&
         _sameList(other.blockedTags, blockedTags) &&
         _sameList(other.blockedAuthors, blockedAuthors) &&
+        _sameList(other.blockedCommentWords, blockedCommentWords) &&
         _sameJson(other.memberInfo, memberInfo);
   }
 
@@ -124,6 +133,7 @@ class AppSettings {
         Object.hashAll(searchHistory),
         Object.hashAll(blockedTags),
         Object.hashAll(blockedAuthors),
+        Object.hashAll(blockedCommentWords),
         jwtToken,
         avs,
         liquidGlass,
@@ -184,6 +194,10 @@ class SettingsStore {
                 ?.whereType<String>()
                 .toList(growable: false) ??
             const <String>[],
+        blockedCommentWords: (map['blockedCommentWords'] as List?)
+                ?.whereType<String>()
+                .toList(growable: false) ??
+            const <String>[],
         jwtToken: map['jwtToken'] as String?,
         avs: map['avs'] as String?,
         memberInfo: member is Map ? member.cast<String, dynamic>() : null,
@@ -208,6 +222,7 @@ class SettingsStore {
       'searchHistory': settings.searchHistory,
       'blockedTags': settings.blockedTags,
       'blockedAuthors': settings.blockedAuthors,
+      'blockedCommentWords': settings.blockedCommentWords,
       'jwtToken': settings.jwtToken,
       'avs': settings.avs,
       'memberInfo': settings.memberInfo,

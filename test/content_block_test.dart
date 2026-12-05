@@ -135,6 +135,53 @@ void main() {
     });
   });
 
+  group('isCommentBlocked', () {
+    test('无评论屏蔽词时不屏蔽', () {
+      expect(
+        isCommentBlocked(content: '任何评论', blockedWords: const <String>[]),
+        isFalse,
+      );
+    });
+
+    test('子串命中且忽略大小写', () {
+      expect(
+        isCommentBlocked(content: '这游戏有 NTR 剧情', blockedWords: ['ntr']),
+        isTrue,
+      );
+    });
+
+    test('中文子串命中', () {
+      expect(
+        isCommentBlocked(content: '加群领取福利', blockedWords: ['加群']),
+        isTrue,
+      );
+    });
+
+    test('屏蔽词首尾空白会被忽略', () {
+      expect(
+        isCommentBlocked(content: '一条普通评论', blockedWords: ['  普通  ']),
+        isTrue,
+      );
+    });
+
+    test('不命中时不屏蔽', () {
+      expect(
+        isCommentBlocked(content: '正常讨论剧情', blockedWords: ['加群', '广告']),
+        isFalse,
+      );
+    });
+
+    test('findMatchedCommentWord 返回命中的原词', () {
+      expect(
+        findMatchedCommentWord(
+          content: '请看我的主页',
+          blockedWords: const <String>['加群', '主页'],
+        ),
+        '主页',
+      );
+    });
+  });
+
   group('filterBlockedAlbums', () {
     test('列表条目的分类字段含屏蔽词时直接过滤（搜索/列表层生效）', () {
       final rules = ContentBlockRules.instance;
