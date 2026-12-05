@@ -57,6 +57,17 @@ List<String> _asStringList(dynamic v) {
   return const <String>[];
 }
 
+/// 布尔字段归一：网关可能下发 bool，也可能下发 0/1 或 "0"/"1"。
+bool _asBool(dynamic v) {
+  if (v is bool) return v;
+  if (v is num) return v != 0;
+  if (v is String) {
+    if (v == '1' || v.toLowerCase() == 'true') return true;
+    if (v == '0' || v.toLowerCase() == 'false') return false;
+  }
+  return false;
+}
+
 /// 作者字段归一成单个字符串：数组用 " / " 连接，字符串原样返回。
 String _asAuthorString(dynamic v) {
   if (v is List) return v.map((e) => e.toString()).join(' / ');
@@ -277,6 +288,7 @@ class AlbumDetail {
     required this.actors,
     required this.series,
     required this.related,
+    this.isFavorite = false,
   });
 
   final String id;
@@ -293,6 +305,9 @@ class AlbumDetail {
   final List<String> actors;
   final List<AlbumSummary> series;
   final List<AlbumSummary> related;
+
+  /// 当前账号是否已收藏该作品（网关 `is_favorite`）。未登录时恒为 false。
+  final bool isFavorite;
 
   factory AlbumDetail.fromJson(Map<String, dynamic> json) {
     List<AlbumSummary> list(String key) =>
@@ -317,6 +332,7 @@ class AlbumDetail {
       actors: _asStringList(json['actors']),
       series: list('series'),
       related: list('related_list'),
+      isFavorite: _asBool(json['is_favorite']),
     );
   }
 }

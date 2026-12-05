@@ -68,17 +68,25 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // 收藏状态：未登录看本地存档；登录后是云端收藏，本地记录不代表云端状态。
+    // 收藏状态：未登录看本地存档，可立即确定；登录态的云端状态要等详情
+    // 接口下发 is_favorite，在 _load() 里回填（这里写死 false 会导致已收藏
+    // 的作品图标灭掉）。
     final app = context.read<AppState>();
-    _favorited = app.loggedIn ? false : app.isFavorite(widget.albumId);
+    if (!app.loggedIn) {
+      _favorited = app.isFavorite(widget.albumId);
+    }
     // 进页面就加载，不等转场结束。
     _future ??= _load();
   }
 
   Future<AlbumDetail> _load() async {
-    final client = context.read<AppState>().client;
-    final json = await client.album(widget.albumId);
-    return AlbumDetail.fromJson(json);
+    final app = context.read<AppState>();
+    final json = await app.client.album(widget.albumId);
+    final detail = AlbumDetail.fromJson(json);
+    // 登录态以网关 is_favorite 为准：已收藏的作品进详情时图标要点亮。
+    // FutureBuilder 拿到数据后会重建，这里回填即可刷新顶栏按钮。
+    if (app.loggedIn) _favorited = detail.isFavorite;
+    return detail;
   }
 
   /// 收藏 / 关注需要登录。
