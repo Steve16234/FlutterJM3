@@ -128,6 +128,11 @@ class MainActivity : FlutterActivity() {
                             installDownloaded(id)
                             result.success(true)
                         }
+                        "deleteDownload" -> {
+                            val id = (call.argument<Number>("id") ?: error("missing id")).toLong()
+                            deleteDownloaded(id)
+                            result.success(true)
+                        }
                         "versionInfo" -> {
                             val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                 packageManager.getPackageInfo(
@@ -214,6 +219,34 @@ class MainActivity : FlutterActivity() {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         startActivity(intent)
+    }
+
+    /** 删除一次下载：既删 DownloadManager 记录，也删落盘的 APK 文件。 */
+    private fun deleteDownloaded(id: Long) {
+        val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        var localPath: String? = null
+        manager.query(DownloadManager.Query().setFilterById(id))?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val idx = cursor.getColumnIndex(DownloadManager.COLUMN_LOCAL_URI)
+                if (idx >= 0) {
+                    val uriString = cursor.getString(idx)
+                    if (!uriString.isNullOrEmpty()) {
+                        localPath = Uri.parse(uriString).path
+                    }
+                }
+            }
+        }
+        try {
+            manager.remove(id)
+        } catch (_: Exception) {
+        }
+        localPath?.let { path ->
+            try {
+                val file = File(path)
+                if (file.exists()) file.delete()
+            } catch (_: Exception) {
+            }
+        }
     }
 
     /** 真实文件存储目录（应用外部私有目录，免权限，可被 FileProvider 分享）。 */

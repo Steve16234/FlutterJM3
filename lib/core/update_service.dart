@@ -11,6 +11,7 @@ class UpdateInfo {
     required this.apkUrl,
     required this.apkName,
     this.buildNumber,
+    this.apkSize = 0,
   });
 
   /// 原始 tag（形如 `build-23` 或 `v1.2.3`）。
@@ -31,8 +32,22 @@ class UpdateInfo {
   /// 若 tag 是 `build-N` 形式，这里是 N（CI 用构建号发版）。
   final int? buildNumber;
 
-  /// 走镜像的下载地址（优先用）。
+  /// Release API 给的 APK 字节数，用于下载完成后校验是否完整。
+  /// 为 0 表示服务端没给，此时跳过大小校验。
+  final int apkSize;
+
+  /// 优先镜像的下载地址。
   String get mirrorUrl => '${UpdateService.mirrorPrefix}$apkUrl';
+
+  /// 依次尝试的下载地址：稳定镜像 → 备用镜像 → GitHub 源站。
+  ///
+  /// 镜像会断流返回半个包（HTTP 200 但实际字节不足），单靠一个镜像 + 状态
+  /// 成功判定会拿到损坏的 APK，所以多个地址都试，并配合 [apkSize] 校验。
+  List<String> get downloadUrls => <String>[
+        '${UpdateService.mirrorPrefix}$apkUrl',
+        '${UpdateService.mirrorFallbackPrefix}$apkUrl',
+        apkUrl,
+      ];
 }
 
 /// 检查 GitHub Releases 是否有新版本。
@@ -50,8 +65,12 @@ class UpdateService {
   /// GitHub 仓库主页（设置页展示 / 打开用）。
   static const String repoUrl = 'https://github.com/$repo';
 
-  /// gh-proxy 镜像前缀。
-  static const String mirrorPrefix = 'https://gh-proxy.com/';
+  /// 主镜像前缀。ghfast.top 实测能完整返回大文件（36 MB APK）。
+  static const String mirrorPrefix = 'https://ghfast.top/';
+
+  /// 备用镜像前缀。gh-proxy.com 实测会中途断流（HTTP 200 但字节不足），
+  /// 只作兜底，且下载后必须用 [UpdateInfo.apkSize] 校验完整性。
+  static const String mirrorFallbackPrefix = 'https://gh-proxy.com/';
 
   /// 构建时注入的版本号，与 Release tag 的 `build-N` 同源。
   ///
@@ -138,12 +157,17 @@ class UpdateService {
     final assets = (json['assets'] as List?)?.whereType<Map>();
     String? apkUrl;
     String? apkName;
+    int apkSize = 0;
     for (final asset in assets ?? const <Map>[]) {
       final name = '${asset['name'] ?? ''}';
       final url = '${asset['browser_download_url'] ?? ''}';
       if (name.toLowerCase().endsWith('.apk') && url.isNotEmpty) {
         apkUrl = url;
         apkName = name;
+        final rawSize = asset['size'];
+        apkSize = rawSize is int
+            ? rawSize
+            : int.tryParse('${rawSize ?? ''}') ?? 0;
         break;
       }
     }
@@ -158,6 +182,7 @@ class UpdateService {
       apkUrl: apkUrl,
       apkName: apkName!,
       buildNumber: parseBuildTag(tag),
+      apkSize: apkSize,
     );
   }
 

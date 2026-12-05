@@ -1,13 +1,14 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutterjm/core/update_service.dart';
 
-UpdateInfo _info(String tag, {int? buildNumber}) => UpdateInfo(
+UpdateInfo _info(String tag, {int? buildNumber, int apkSize = 0}) => UpdateInfo(
   tag: tag,
   version: tag.replaceFirst(RegExp('^[vV]'), ''),
   notes: '',
   apkUrl: 'https://example.com/app.apk',
   apkName: 'app.apk',
   buildNumber: buildNumber,
+  apkSize: apkSize,
 );
 
 void main() {
@@ -78,6 +79,16 @@ void main() {
         ),
         isFalse,
       );
+    });
+  });
+
+  group('下载地址', () {
+    test('主镜像 ghfast 在前，备用镜像与源站兜底', () {
+      final urls = _info('build-1').downloadUrls;
+      expect(urls.length, 3);
+      expect(urls[0], contains('ghfast.top'));
+      expect(urls[1], contains('gh-proxy.com'));
+      expect(urls[2], 'https://example.com/app.apk');
     });
   });
 }

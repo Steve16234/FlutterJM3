@@ -125,67 +125,84 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  /// 下载并安装：优先镜像地址，失败后回落 GitHub 直链。
-  /// 进度由系统下载器显示在通知栏，这里只轮询状态、完成时拉起安装器。
+  /// 下载并安装：依次尝试镜像 → 备用镜像 → GitHub 源站。
+  ///
+  /// 进度由系统下载器显示在通知栏。镜像可能返回 HTTP 200 但只给半个包
+  /// （实测 gh-proxy.com 把 36 MB 的 APK 断成几百 KB / 几 MB），所以下载
+  /// 完成后必须用 Release API 给的 [UpdateInfo.apkSize] 校验字节数，不完整
+  /// 就删掉这份残包、换下一个地址重试。安装成功后删除已下载的 APK。
   Future<void> _downloadAndInstall(UpdateInfo info) async {
     final banners = BannerHost.maybeOf(context);
     const platform = UpdatePlatform();
-    try {
-      final id = await platform.download(
-        url: info.mirrorUrl,
-        fileName: info.apkName,
-      );
-      if (id == null) throw const UpdateException('无法创建下载任务');
+    var lastError = '下载未完成';
+
+    for (final url in info.downloadUrls) {
+      final id = await platform.download(url: url, fileName: info.apkName);
+      if (id == null) {
+        lastError = '无法创建下载任务';
+        continue;
+      }
       if (!mounted) return;
       banners?.show(context.l10n.updateDownloadStarted, level: BannerLevel.info);
 
-      final ok = await _waitForDownload(id);
+      final status = await _waitForDownload(id);
       if (!mounted) return;
-      if (ok) {
-        banners?.show(context.l10n.updateInstalling, level: BannerLevel.success);
-        await platform.install(id);
-        return;
+
+      // 校验完整性：DownloadManager 报成功也不代表字节齐了。
+      if (status == null || !status.isSuccess) {
+        lastError = status?.isFailure == true ? '下载失败' : '下载超时';
+        await _safeDeleteDownload(platform, id);
+        continue;
       }
-      // 镜像失败：换成 GitHub 直链再试一次。
-      final retryId = await platform.download(
-        url: info.apkUrl,
-        fileName: info.apkName,
-      );
-      if (retryId == null) throw const UpdateException('无法创建下载任务');
-      if (!mounted) return;
-      banners?.show(context.l10n.updateDownloadStarted, level: BannerLevel.info);
-      final retried = await _waitForDownload(retryId);
-      if (!mounted) return;
-      if (retried) {
-        banners?.show(context.l10n.updateInstalling, level: BannerLevel.success);
-        await platform.install(retryId);
-      } else {
-        banners?.show(
-          context.l10n.updateDownloadFailed('下载未完成'),
-          level: BannerLevel.error,
-        );
+      if (!_isDownloadComplete(status, info.apkSize)) {
+        lastError = '下载不完整（${status.downloaded}/${info.apkSize} 字节），已换线路';
+        await _safeDeleteDownload(platform, id);
+        continue;
       }
-    } on Object catch (e) {
-      if (!mounted) return;
-      banners?.show(
-        context.l10n.updateDownloadFailed('$e'),
-        level: BannerLevel.error,
-      );
+
+      banners?.show(context.l10n.updateInstalling, level: BannerLevel.success);
+      await platform.install(id);
+      // 用户要求：安装后不留下载包。install 只是拉起系统安装界面，文件已
+      // 读完，这里删掉下载目录里的 APK（失败也不影响安装结果）。
+      await _safeDeleteDownload(platform, id);
+      return;
+    }
+
+    if (!mounted) return;
+    banners?.show(
+      context.l10n.updateDownloadFailed(lastError),
+      level: BannerLevel.error,
+    );
+  }
+
+  /// 删除下载任务失败不影响主流程（文件可能已被系统清理）。
+  Future<void> _safeDeleteDownload(UpdatePlatform platform, int id) async {
+    try {
+      await platform.deleteDownload(id);
+    } on Object {
+      // 忽略：删除失败无所谓，残包下次也会被系统下载器同名覆盖。
     }
   }
 
-  /// 轮询下载状态，成功返回 true、失败/超时返回 false。
-  Future<bool> _waitForDownload(int id) async {
+  /// 下载字节数是否达到预期。容差 1%，兼容分包 / 统计误差；服务端没给
+  /// 预期大小（apkSize<=0）时跳过校验，仅凭状态判定。
+  static bool _isDownloadComplete(ApkDownloadStatus status, int apkSize) {
+    if (apkSize <= 0) return true;
+    final threshold = apkSize * 0.99;
+    return status.downloaded >= threshold;
+  }
+
+  /// 轮询下载状态，返回最终状态；失败/超时返回 null。
+  Future<ApkDownloadStatus?> _waitForDownload(int id) async {
     const platform = UpdatePlatform();
     // 最多等 20 分钟（大包 + 慢速镜像）。
     for (var i = 0; i < 1200; i++) {
       await Future<void>.delayed(const Duration(seconds: 1));
       final status = await platform.downloadStatus(id);
-      if (status == null) return false;
-      if (status.isSuccess) return true;
-      if (status.isFailure) return false;
+      if (status == null) return null;
+      if (status.isSuccess || status.isFailure) return status;
     }
-    return false;
+    return null;
   }
 
   @override

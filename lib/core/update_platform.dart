@@ -64,6 +64,12 @@ class UpdatePlatform {
   Future<void> install(int id) =>
       _channel.invokeMethod<void>('install', <String, Object?>{'id': id});
 
+  /// 删除一个已完成的下载（APK 安装后清理 / 镜像断了换下一个时用）。
+  Future<void> deleteDownload(int id) => _channel.invokeMethod<void>(
+        'deleteDownload',
+        <String, Object?>{'id': id},
+      );
+
   /// 读取当前安装包的真实版本（versionName / versionCode）。
   ///
   /// 用它而不是写死常量，避免 `pubspec.yaml` 改了版本、界面还显示旧号码。
