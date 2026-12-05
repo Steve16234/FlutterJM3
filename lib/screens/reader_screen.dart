@@ -11,6 +11,7 @@ import '../core/reader_cache_idle.dart';
 import '../core/reading_progress_store.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
+import '../state/page_visit.dart';
 import '../theme/prism_theme.dart';
 import '../ui/icons/icons.dart';
 import '../ui/glass_capsule.dart';
@@ -222,6 +223,13 @@ class _ReaderScreenState extends State<ReaderScreen>
         _loading = false;
         _error = null;
       });
+      if (read.pages.isEmpty) {
+        // 排查用：区分「未登录服务端不给图」和「接口结构变了」。
+        debugPrint(
+          '[reader] 空章节 album=${widget.albumId} total=${read.totalPage} '
+          'loggedIn=${app.loggedIn}',
+        );
+      }
       _prefetchAround(_currentPage);
       _tryRestorePosition();
 
@@ -394,6 +402,13 @@ class _ReaderScreenState extends State<ReaderScreen>
     );
   }
 
+  /// 空页是因为未登录：回到主框架并切到「登录」页签。
+  void _goLogin() {
+    // 详情 / 搜索结果都可能压在根路由上，先清到根再切页签，否则登录页被盖住。
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    requestedTab.value = 3;
+  }
+
   Widget _buildContent() {
     if (_loading && _data == null) {
       return JmLoading(label: context.l10n.readerLoadingChapter);
@@ -403,7 +418,24 @@ class _ReaderScreenState extends State<ReaderScreen>
     }
     final data = _data!;
     if (data.pages.isEmpty) {
-      return JmEmpty(message: context.l10n.readerNoPages);
+      // 服务端（实测）对未登录请求返回 `total_page: 0 / images: []`。
+      // 这种情况下说「该章节没有可显示的页面」会误导成章节坏了，
+      // 直接引导去登录；已登录仍为空才按真空章节处理。
+      if (!context.read<AppState>().loggedIn) {
+        return JmEmpty(
+          message: context.l10n.loginFirst,
+          actionLabel: context.l10n.tabLogin,
+          onAction: _goLogin,
+        );
+      }
+      return JmEmpty(
+        message: context.l10n.readerNoPages,
+        // total_page 也是 0 说明服务端这一趟根本没下发图片（坏线路），
+        // 而不是作品真的空。给一条可操作的出路。
+        hint: data.totalPage > 0 ? null : context.l10n.readerEmptyHint,
+        actionLabel: context.l10n.retry,
+        onAction: () => _load(force: true),
+      );
     }
 
     // 固定每页高度 = 一屏。这样 page N 的顶部永远在 (N-1)*viewport，

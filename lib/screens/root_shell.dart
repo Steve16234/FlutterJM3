@@ -44,6 +44,27 @@ class _RootShellState extends State<RootShell> {
   /// 发起首页的 3 个请求、书库请求，以及设置页的缓存目录扫描，push 转场直接掉帧。
   final List<bool> _built = <bool>[true, false, false, false, false];
 
+  @override
+  void initState() {
+    super.initState();
+    requestedTab.addListener(_onRequestedTab);
+  }
+
+  @override
+  void dispose() {
+    requestedTab.removeListener(_onRequestedTab);
+    super.dispose();
+  }
+
+  /// 阅读页空页时可能请求切到「登录」页签；切完立刻清空，避免重复触发。
+  void _onRequestedTab() {
+    final index = requestedTab.value;
+    if (index == null) return;
+    requestedTab.value = null;
+    if (!mounted) return;
+    _select(index);
+  }
+
   void _select(int index) {
     if (index == _index) return;
     setState(() {

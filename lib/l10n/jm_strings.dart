@@ -286,6 +286,7 @@ class JmStrings {
 
   String get readerLoadingChapter => _v('readerLoadingChapter');
   String get readerNoPages => _v('readerNoPages');
+  String get readerEmptyHint => _v('readerEmptyHint');
   String get readerBack => _v('readerBack');
   String readerPageFailed(int page) =>
       _v('readerPageFailed').replaceAll('{page}', '$page');
@@ -656,6 +657,7 @@ const Map<String, String> _zhHans = <String, String>{
   'offlineRemove': '移除',
   'readerLoadingChapter': '正在加载章节…',
   'readerNoPages': '该章节没有可显示的页面',
+  'readerEmptyHint': '服务端没有下发图片，换个线路重试即可',
   'readerBack': '返回',
   'readerPageFailed': '第 {page} 页加载失败',
   'searchTitle': '搜索',
@@ -935,6 +937,7 @@ const Map<String, String> _zhHant = <String, String>{
   'offlineRemove': '移除',
   'readerLoadingChapter': '正在載入章節…',
   'readerNoPages': '該章節沒有可顯示的頁面',
+  'readerEmptyHint': '服務端沒有下發圖片，換條線路重試即可',
   'readerBack': '返回',
   'readerPageFailed': '第 {page} 頁載入失敗',
   'searchTitle': '搜尋',
@@ -1216,6 +1219,7 @@ const Map<String, String> _en = <String, String>{
   'offlineRemove': 'Remove',
   'readerLoadingChapter': 'Loading chapter…',
   'readerNoPages': 'This chapter has no pages',
+  'readerEmptyHint': 'The server returned no images. Retry on another line.',
   'readerBack': 'Back',
   'readerPageFailed': 'Page {page} failed to load',
   'searchTitle': 'Search',
@@ -1489,6 +1493,7 @@ const Map<String, String> _ja = <String, String>{
   'offlineRemove': '削除',
   'readerLoadingChapter': '章を読み込み中…',
   'readerNoPages': 'この章には表示できるページがありません',
+  'readerEmptyHint': 'サーバーが画像を返しませんでした。回線を変えて再試行してください',
   'readerBack': '戻る',
   'readerPageFailed': '{page} ページの読み込みに失敗',
   'searchTitle': '検索',

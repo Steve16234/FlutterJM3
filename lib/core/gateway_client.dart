@@ -651,9 +651,30 @@ class GatewayClient {
   }
 
   /// 阅读页数据（含 `scramble_id`）。
+  ///
+  /// 个别线路会返回 `total_page: 0 / images: []`（同一 id 换条线路就是正常的
+  /// 几十页）。不能把这种空包当成「章节没页面」直接交给 UI，否则随机到坏线路
+  /// 就会显示「该章节没有可显示的页面」。空包时换一条线路重试。
   Future<Map<String, dynamic>> comicRead(String id) async {
-    final data = await get('comic_read', query: <String, String>{'id': id});
-    return data is Map ? data.cast<String, dynamic>() : <String, dynamic>{};
+    Map<String, dynamic> last = <String, dynamic>{};
+    for (var attempt = 0; attempt < 3; attempt++) {
+      final data = await get('comic_read', query: <String, String>{'id': id});
+      final map = data is Map ? data.cast<String, dynamic>() : <String, dynamic>{};
+      last = map;
+      final images = map['images'];
+      if (images is List && images.isNotEmpty) return map;
+      if (attempt == 2) break;
+      final hosts = await resolveHosts();
+      if (hosts.length < 2) break;
+      final current = _baseUrl
+              ?.replaceFirst(RegExp(r'^https://'), '')
+              .replaceFirst(RegExp(r'/$'), '') ??
+          '';
+      final others = hosts.where((h) => h != current).toList();
+      if (others.isEmpty) break;
+      switchHost(others[_random.nextInt(others.length)]);
+    }
+    return last;
   }
 
   /// 服务端打包下载（章节 ID）。解密后含 download_url / fileSize / title / status。

@@ -40,10 +40,14 @@ class ChapterCache {
       if (hit != null) return hit;
     }
     final read = ComicRead.fromJson(await fetch(id));
-    _entries.remove(id);
-    _entries[id] = _Entry(read, DateTime.now());
-    while (_entries.length > maxEntries) {
-      _entries.remove(_entries.keys.first);
+    // 空页不缓存：最常见的原因是未登录（服务端不下发 images），
+    // 用户登录后必须能重新拿到图，不能被 15 分钟的空结果挡住。
+    if (read.pages.isNotEmpty) {
+      _entries.remove(id);
+      _entries[id] = _Entry(read, DateTime.now());
+      while (_entries.length > maxEntries) {
+        _entries.remove(_entries.keys.first);
+      }
     }
     return read;
   }
