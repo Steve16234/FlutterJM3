@@ -31,7 +31,7 @@ List<AlbumSummary> _filterBlocked(List<AlbumSummary> items) =>
     filterBlockedAlbums(items);
 
 /// 解析网关原始列表为作品，并按全局屏蔽规则过滤。
-/// 用于布局层直接拿 List<dynamic> 的场景（latest / random / promote_list 等）。
+/// 用于布局层直接拿 `List<dynamic>` 的场景（latest / random / promote_list 等）。
 List<AlbumSummary> parseAlbumList(List<dynamic> raw) =>
     _filterBlocked(raw.whereType<Map>().map(
           (e) => AlbumSummary.fromJson(e.cast<String, dynamic>()),

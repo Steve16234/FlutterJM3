@@ -258,6 +258,9 @@ Future<void> _maybeBlockAuthor(BuildContext context, AlbumSummary album) async {
     ),
   );
   if (confirmed != true) return;
+  // 对话框是异步的，期间发起方（卡片 / 列表项）可能已经被销毁；
+  // 这里先确认还在树上，再往下用 context 读 AppState、弹 Banner。
+  if (!context.mounted) return;
   context.read<AppState>().addBlockedAuthor(author);
   BannerHost.maybeOf(context)?.show(
     strings.blockAddedName(author),
