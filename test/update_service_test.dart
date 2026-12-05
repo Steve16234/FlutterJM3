@@ -32,12 +32,12 @@ void main() {
 
   group('新版本判定', () {
     test('build-N 按构建号比较（仓库实际发版形式）', () {
-      // 当前 1.0.0+1，最新 build-23 → 有更新
+      // 当前构建号 1，最新 build-23 → 有更新
       expect(
         UpdateService.isNewerThan(
           _info('build-23', buildNumber: 23),
           currentVersion: '1.0.0',
-          currentBuild: 1,
+          localBuild: 1,
         ),
         isTrue,
       );
@@ -46,7 +46,18 @@ void main() {
         UpdateService.isNewerThan(
           _info('build-5', buildNumber: 5),
           currentVersion: '1.0.0',
-          currentBuild: 9,
+          localBuild: 9,
+        ),
+        isFalse,
+      );
+    });
+
+    test('本地构建没有 JM_BUILD，不把 build-N 当成更新', () {
+      // localBuild 缺省时取编译期注入值；测试环境没有注入，为 0。
+      expect(
+        UpdateService.isNewerThan(
+          _info('build-99', buildNumber: 99),
+          currentVersion: '1.0.0',
         ),
         isFalse,
       );
@@ -57,7 +68,6 @@ void main() {
         UpdateService.isNewerThan(
           _info('v1.1.0'),
           currentVersion: '1.0.9',
-          currentBuild: 1,
         ),
         isTrue,
       );
@@ -65,7 +75,6 @@ void main() {
         UpdateService.isNewerThan(
           _info('v1.0.0'),
           currentVersion: '1.0.0',
-          currentBuild: 1,
         ),
         isFalse,
       );

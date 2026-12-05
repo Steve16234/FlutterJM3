@@ -67,8 +67,14 @@ jobs:
         run: flutter test
 
       # 有了上面的 key.properties，这里打出的直接是签好名的 Release 包
+      # --dart-define=JM_BUILD 必须和下面的 tag_name 用同一个 run_number：
+      # 客户端靠它判断「装的这包是不是最新的」。不注入的话只能用 pubspec 的
+      # 固定 versionCode（+24）去比 build-N，会永远提示有更新。
       - name: Build release APK
-        run: flutter build apk --release --target-platform android-arm,android-arm64
+        run: >-
+          flutter build apk --release
+          --target-platform android-arm,android-arm64
+          --dart-define=JM_BUILD=${{ github.run_number }}
 
       - name: Publish APK to GitHub Release
         uses: softprops/action-gh-release@v2

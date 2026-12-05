@@ -53,6 +53,17 @@ class UpdateService {
   /// gh-proxy 镜像前缀。
   static const String mirrorPrefix = 'https://gh-proxy.com/';
 
+  /// 构建时注入的版本号，与 Release tag 的 `build-N` 同源。
+  ///
+  /// CI 用 `--dart-define=JM_BUILD=${{ github.run_number }}` 写入；本地
+  /// `flutter build apk` 不传，值为 0，代表「开发版」。
+  ///
+  /// 为什么不能用 APK 里的 versionCode：它来自 `pubspec.yaml` 的 `+24`，
+  /// 只有手动改版本才会变；而 tag 的 N 是 GitHub Actions 的运行序号，
+  /// 每推送一次就 +1。拿 24 去和 28 比永远「有新版本」，装完最新的包还是 24，
+  /// 于是每次检查都提示更新。构建号必须由 CI 注入才能和 tag 对齐。
+  static const int buildStamp = int.fromEnvironment('JM_BUILD');
+
   static const String _originApi =
       'https://api.github.com/repos/$repo/releases/latest';
 
@@ -64,7 +75,7 @@ class UpdateService {
 
   Future<UpdateInfo?> checkLatest({
     required String currentVersion,
-    required int currentBuild,
+    int? localBuild,
   }) async {
     final httpClient = client ?? http.Client();
     for (final url in _apiCandidates) {
@@ -86,7 +97,7 @@ class UpdateService {
         if (isNewerThan(
           info,
           currentVersion: currentVersion,
-          currentBuild: currentBuild,
+          localBuild: localBuild,
         )) {
           return info;
         }
@@ -100,15 +111,23 @@ class UpdateService {
 
   /// 更新是否比当前版本新。
   ///
-  /// 仓库用 CI 的 `build-N` 作为 tag，所以两边都优先按构建号比较；
-  /// 只有 tag 是语义化版本时才按 `x.y.z` 比。
+  /// 仓库用 CI 的 `build-N` 作为 tag，所以优先按构建号比较；只有 tag 是
+  /// 语义化版本时才按 `x.y.z` 比。
+  ///
+  /// [localBuild] 为当前安装包的构建号，默认取编译期注入的 [buildStamp]。
+  /// 拿不到（0）说明这是本地构建的开发版，不提示更新 —— 本地包通常就是
+  /// 最新代码，提示只会造成「没推送也说有更新」的误报。
   static bool isNewerThan(
     UpdateInfo info, {
     required String currentVersion,
-    required int currentBuild,
+    int? localBuild,
   }) {
     final latestBuild = info.buildNumber;
-    if (latestBuild != null) return latestBuild > currentBuild;
+    if (latestBuild != null) {
+      final stamp = localBuild ?? buildStamp;
+      if (stamp <= 0) return false;
+      return latestBuild > stamp;
+    }
     return isNewer(info.version, currentVersion);
   }
 

@@ -48,9 +48,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// 用于比较的纯版本号（`1.1.0`）。
   String _versionName = '1.1.0';
 
-  /// 构建号（versionCode），用于和 CI 的 `build-N` 比较。
-  int _versionCode = 24;
-
   CacheUsage? _usage;
   bool _busy = false;
   bool _showInGallery = false;
@@ -65,10 +62,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (info == null || !mounted) return;
       setState(() {
         _versionName = info.versionName;
-        _versionCode = info.versionCode;
-        _appVersion = info.versionCode > 0
+        var display = info.versionCode > 0
             ? '${info.versionName}+${info.versionCode}'
             : info.versionName;
+        // CI 包的构建号和 Release tag 同源，显示出来方便和 build-N 对照。
+        if (UpdateService.buildStamp > 0) {
+          display = '$display (build ${UpdateService.buildStamp})';
+        }
+        _appVersion = display;
       });
     } catch (_) {
       // 拿不到就沿用兜底常量。
@@ -84,7 +85,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     try {
       final info = await const UpdateService().checkLatest(
         currentVersion: _versionName,
-        currentBuild: _versionCode,
       );
       if (!mounted) return;
       if (info == null) {
