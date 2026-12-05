@@ -50,6 +50,14 @@ mixin DragBackRouteMixin<T> on ModalRoute<T> {
   _DragFollower? _follower;
   FocusNode? _focusBeforeDragBack;
 
+  /// 本次拖拽向哪个 navigator 报备了「用户手势开始」。
+  ///
+  /// 必须自己攥着这个引用：`_endDragBack` / `_abortDragBack` 可能在路由已经
+  /// 从 navigator 上摘下之后才跑到，那时 `this.navigator` 已是 null，
+  /// `didStopUserGesture()` 就空转了 —— 计数永远停在 1，
+  /// 整个 app 的 `_ModalScope` 都会 `IgnorePointer`（画面正常但点不动）。
+  NavigatorState? _userGestureNavigator;
+
   /// While true the route's own transition should follow the finger, through
   /// the release until the route settles.
   bool get isDragBackActive => _dragBackActive;
@@ -134,15 +142,19 @@ mixin DragBackRouteMixin<T> on ModalRoute<T> {
   Future<void>? settleDragBack({required bool pops, required Offset velocity}) {
     final controller = dragBackController;
     final width = _dragBackExtent.width;
+    final follower = _follower;
+    if (follower == null) {
+      return null;
+    }
     final speed = _releaseSpeedOf(width == 0 ? 0.0 : velocity.dx / width);
     final target = pops ? 0.0 : 1.0;
     if (pops && isCurrent) {
-      navigator!.pop();
+      navigator?.pop();
     }
     final goesPastRest = !pops || _dragBackOverdrag.value > 0;
     if (goesPastRest) {
       controller.stop();
-      return _follower!
+      return follower
           .moveTo(
             Offset((1 - target) * width, 0),
             _releaseSpring,
@@ -236,6 +248,9 @@ mixin DragBackRouteMixin<T> on ModalRoute<T> {
 
   @override
   void dispose() {
+    // 兜底：拖拽中路由被移除（系统返回、连续 pop）时这里必须把手势还回去，
+    // 否则 navigator 的 userGestureInProgress 会一直是 true，整个 app 点不动。
+    _releaseUserGestureDeferred();
     final follower = _follower;
     _follower = null;
     follower?.dispose();
@@ -264,13 +279,24 @@ mixin DragBackRouteMixin<T> on ModalRoute<T> {
         ? FocusManager.instance.primaryFocus
         : null;
     didStartDragBack();
-    navigator!.didStartUserGesture();
+    final navigator = this.navigator;
+    _userGestureNavigator = navigator;
+    navigator?.didStartUserGesture();
   }
 
-  void _handleFollow() => didFollowDragBack(_follower!.value);
+  void _handleFollow() {
+    final follower = _follower;
+    if (follower == null) {
+      return;
+    }
+    didFollowDragBack(follower.value);
+  }
 
   void _updateDragBack(Offset delta) {
-    final follower = _follower!;
+    final follower = _follower;
+    if (follower == null) {
+      return;
+    }
     final first = _dragBackTranslation == Offset.zero && !follower.isMoving;
     _dragBackTranslation += delta;
     follower.moveTo(
@@ -280,29 +306,55 @@ mixin DragBackRouteMixin<T> on ModalRoute<T> {
   }
 
   void _endDragBack(Offset velocity) {
-    final navigator = this.navigator!;
+    final follower = _follower;
+    if (follower == null) {
+      _releaseUserGesture();
+      return;
+    }
     _dragBackHeld = false;
-    _follower!.stop();
+    follower.stop();
     final pops = isCurrent
         ? dragBackPops(_dragBackTranslation, velocity)
         : !isActive;
     final settled = settleDragBack(pops: pops, velocity: velocity);
     if (settled == null) {
-      _finishDragBack(navigator);
+      _finishDragBack();
     } else {
-      settled.whenComplete(() => _finishDragBack(navigator));
+      settled.whenComplete(_finishDragBack);
     }
   }
 
-  void _finishDragBack(NavigatorState navigator) {
+  void _finishDragBack() {
     if (!_dragBackActive) {
+      _releaseUserGesture();
       return;
     }
     _dragBackActive = false;
     _dragBackOverdrag.value = 0;
     didEndDragBack();
-    navigator.didStopUserGesture();
+    _releaseUserGesture();
     _refocusAfterDragBack();
+  }
+
+  /// 把 `didStartUserGesture()` 还回去。幂等：拿不到报备过的 navigator 就不再动。
+  void _releaseUserGesture() {
+    final navigator = _userGestureNavigator;
+    _userGestureNavigator = null;
+    if (navigator == null || !navigator.mounted) {
+      return;
+    }
+    if (navigator.userGestureInProgress) {
+      navigator.didStopUserGesture();
+    }
+  }
+
+  /// 同上，但推迟到下一帧：dispose 期间直接改 navigator 状态会撞上正在
+  /// 拆除的元素树。
+  void _releaseUserGestureDeferred() {
+    if (_userGestureNavigator == null) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) => _releaseUserGesture());
   }
 
   // ModalRoute unfocuses a route under a user gesture and refocuses nothing.
@@ -322,8 +374,8 @@ mixin DragBackRouteMixin<T> on ModalRoute<T> {
   }
 
   void _abortDragBack() {
-    final navigator = this.navigator;
-    if (!_dragBackActive || navigator == null) {
+    if (!_dragBackActive) {
+      _releaseUserGestureDeferred();
       return;
     }
     _follower?.stop();
@@ -332,11 +384,7 @@ mixin DragBackRouteMixin<T> on ModalRoute<T> {
     _dragBackOverdrag.value = 0;
     _focusBeforeDragBack = null;
     didEndDragBack();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (navigator.mounted) {
-        navigator.didStopUserGesture();
-      }
-    });
+    _releaseUserGestureDeferred();
   }
 }
 

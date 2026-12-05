@@ -18,28 +18,44 @@ class PredictiveBackObserver extends NavigatorObserver
     with WidgetsBindingObserver {
   ModalRoute<dynamic>? _route;
 
+  /// 正在接收本次系统返回手势的路由。
+  ///
+  /// 必须在 start 时锁定，不能在 update / commit / cancel 时重新找「当前可手势
+  /// 返回的路由」：`handleStartBackGesture` 会把路由动画值设到 1 以下，
+  /// 而 `ModalRoute.popGestureEnabled` 里有 `if (!animation.isCompleted)
+  /// return false;`，动画一动它就不再成立。重新判断只会拿到 null，
+  /// 于是 update / commit / cancel 全部丢失 —— start 时加上的
+  /// `navigator.didStartUserGesture()` 没人配对，手势计数永远停在 1。
+  ///
+  /// 计数不为 0 时 `_ModalScope` 会给每个页面套上
+  /// `IgnorePointer(ignoring: navigator.userGestureInProgress)`：
+  /// 画面照常绘制，但整个 app 都点不动，只有系统返回键还能用。
+  PredictiveBackRoute? _gestureRoute;
+
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
-    _route = route as ModalRoute<dynamic>;
+    _route = route is ModalRoute<dynamic> ? route : null;
   }
 
   @override
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
     if (identical(_route, route)) {
-      _route = previousRoute as ModalRoute<dynamic>?;
+      _route = previousRoute is ModalRoute<dynamic> ? previousRoute : null;
     }
   }
 
   @override
   void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
     if (identical(_route, oldRoute)) {
-      _route = newRoute as ModalRoute<dynamic>?;
+      _route = newRoute is ModalRoute<dynamic> ? newRoute : null;
     }
   }
 
   @override
   void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
     if (identical(_route, route)) _route = null;
+    // 不清理 _gestureRoute：手势中路由被移除时，系统还会补一次
+    // commit / cancel，还要靠它把手势计数放掉。
   }
 
   /// 当前接收手势的路由：必须是 current 且还能 pop。
@@ -53,10 +69,14 @@ class PredictiveBackObserver extends NavigatorObserver
 
   @override
   bool handleStartBackGesture(PredictiveBackEvent backEvent) {
+    // 上一次手势没收到 commit / cancel 就来了新的：先把旧的收成取消，
+    // 别让计数叠起来（那正是「点不动」的来源）。
+    if (_gestureRoute != null) _finishGesture(pops: false);
     final route = _handlable;
     if (route == null) return false;
     // 按钮触发的返回没有手势预览，交给系统正常 pop。
     if (backEvent.isButtonEvent) return false;
+    _gestureRoute = route;
     // 与 Flutter 一致：路由动画值 1 = 完全显示，手势 progress 1 = 返回完成，取反。
     route.handleStartBackGesture(progress: 1 - backEvent.progress);
     return true;
@@ -64,18 +84,44 @@ class PredictiveBackObserver extends NavigatorObserver
 
   @override
   void handleUpdateBackGestureProgress(PredictiveBackEvent backEvent) {
-    _handlable?.handleUpdateBackGestureProgress(
+    _gestureRoute?.handleUpdateBackGestureProgress(
       progress: 1 - backEvent.progress,
     );
   }
 
   @override
-  void handleCommitBackGesture() => _handlable?.handleCommitBackGesture();
+  void handleCommitBackGesture() => _finishGesture(pops: true);
 
   @override
-  void handleCancelBackGesture() => _handlable?.handleCancelBackGesture();
+  void handleCancelBackGesture() => _finishGesture(pops: false);
+
+  void _finishGesture({required bool pops}) {
+    final route = _gestureRoute;
+    _gestureRoute = null;
+    if (route == null) return;
+    // 手势期间路由被移除（连续返回、代码里 pop）时，路由自己的
+    // `navigator?.didStopUserGesture()` 会因为 navigator 已置空而空转，
+    // 而且它的 controller 可能已经 dispose，再调 handle* 会炸。
+    // 这种情况直接由 observer 把计数放掉；只在计数器确实还举着时动它，
+    // 避免和路由自己的释放重复扣减。
+    if (route is Route<dynamic> && route.navigator == null) {
+      final nav = navigator;
+      if (nav != null && nav.userGestureInProgress) nav.didStopUserGesture();
+      return;
+    }
+    if (pops) {
+      route.handleCommitBackGesture();
+    } else {
+      route.handleCancelBackGesture();
+    }
+  }
 
   /// 挂到 WidgetsApp 时由 PrismApp 负责 addObserver/removeObserver 的生命周期。
   void attach() => WidgetsBinding.instance.addObserver(this);
-  void detach() => WidgetsBinding.instance.removeObserver(this);
+
+  void detach() {
+    WidgetsBinding.instance.removeObserver(this);
+    // observer 被摘掉时手势若还没收尾，把它当成取消，别把计数留在 1。
+    if (_gestureRoute != null) _finishGesture(pops: false);
+  }
 }
