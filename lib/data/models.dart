@@ -562,8 +562,16 @@ class CommentSendResult {
       final map = json.cast<String, dynamic>();
       final msg = _asString(map['msg']);
       final status = _asString(map['status']).toLowerCase();
-      final rejected = _rejectHints.any(msg.contains) ||
-          (status.isNotEmpty && status != 'ok');
+      // status 是权威字段：网关常在 msg 里回显一段通用提示（恰好含
+      // 「勿短时间重复留言」），只看关键字会把发送成功误判成限流，
+      // 于是用户反复重发，真的把账号发到限流。
+      final statusOk = status.isEmpty ||
+          status == 'ok' ||
+          status == '1' ||
+          status == 'true' ||
+          status == 'success';
+      final rejected = !statusOk ||
+          (status.isEmpty && _rejectHints.any(msg.contains));
 
       return CommentSendResult(
         // 只要没被明确拒绝，就当已经写入；否则用户会重复点击，反而触发限流。

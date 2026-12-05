@@ -77,9 +77,11 @@ class PredictiveBackObserver extends NavigatorObserver
 
   @override
   bool handleStartBackGesture(PredictiveBackEvent backEvent) {
-    // 上一次手势没收到 commit / cancel 就来了新的：先把旧的收成取消，
-    // 别让计数叠起来（那正是「点不动」的来源）。
-    if (_gestureRoute != null) _finishGesture(pops: false);
+    // 快速连续手势：上一次还没 commit / cancel 就又来一个 start。
+    // 这里不能直接 cancel 旧手势再 start 新手势 —— cancel 会先播一次回弹
+    // 动画，新 start 又播一次返回动画，看起来就是「一次手势两次动画」。
+    // 直接吞掉重复的 start，让系统把 update / commit 继续发给已锁定的路由。
+    if (_gestureRoute != null) return true;
     final route = _handlable;
     if (route == null) return false;
     // 按钮触发的返回没有手势预览，交给系统正常 pop。
@@ -128,7 +130,13 @@ class PredictiveBackObserver extends NavigatorObserver
   }
 
   /// 挂到 WidgetsApp 时由 PrismApp 负责 addObserver/removeObserver 的生命周期。
-  void attach() => WidgetsBinding.instance.addObserver(this);
+  void attach() {
+    final binding = WidgetsBinding.instance;
+    // 同一个实例被 add 两次的话，系统会把一次手势分发两次 start，
+    // 于是出现两次返回动画。先摘后挂保证只注册一次。
+    binding.removeObserver(this);
+    binding.addObserver(this);
+  }
 
   void detach() {
     WidgetsBinding.instance.removeObserver(this);
