@@ -161,10 +161,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       }
 
       banners?.show(context.l10n.updateInstalling, level: BannerLevel.success);
+      // install 只是「拉起」系统安装界面，安装器随后才异步读取 APK。
+      // 这里立刻 delete 会让安装器读到空文件，报「解析软件包时出现问题
+      // (11) open failed: ENOENT」。native 侧记下 id，等安装完成、app 下次
+      // 启动时再清理下载包。
       await platform.install(id);
-      // 用户要求：安装后不留下载包。install 只是拉起系统安装界面，文件已
-      // 读完，这里删掉下载目录里的 APK（失败也不影响安装结果）。
-      await _safeDeleteDownload(platform, id);
       return;
     }
 

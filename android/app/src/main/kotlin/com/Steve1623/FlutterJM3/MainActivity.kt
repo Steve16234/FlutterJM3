@@ -24,8 +24,15 @@ class MainActivity : FlutterActivity() {
     private val channel = "flutterjm/storage"
     private val updateChannel = "flutterjm/update"
 
+    companion object {
+        private const val PENDING_PREFS = "flutterjm_update"
+        private const val PENDING_KEY = "pending_delete_ids"
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // 上次拉起安装时记下的 APK：此刻安装器早已读完，可安全清理。
+        cleanupPendingDownloads()
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channel)
             .setMethodCallHandler { call, result ->
                 try {
@@ -219,6 +226,30 @@ class MainActivity : FlutterActivity() {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         startActivity(intent)
+        // 安装器是异步读取这个文件的，不能马上删；记下来次进入 app 时清理。
+        markPendingDelete(id)
+    }
+
+    /** 记下「安装后待清理」的下载 id（覆盖安装会保留 SharedPreferences）。 */
+    private fun markPendingDelete(id: Long) {
+        val prefs = getSharedPreferences(PENDING_PREFS, Context.MODE_PRIVATE)
+        val ids = (prefs.getString(PENDING_KEY, "") ?: "")
+            .split(',')
+            .mapNotNull { it.toLongOrNull() }
+            .toMutableSet()
+        ids.add(id)
+        prefs.edit().putString(PENDING_KEY, ids.joinToString(",")).apply()
+    }
+
+    /** 清理上次安装留下的 APK；只在 app 启动时调用，此时安装器已读完文件。 */
+    private fun cleanupPendingDownloads() {
+        val prefs = getSharedPreferences(PENDING_PREFS, Context.MODE_PRIVATE)
+        val ids = (prefs.getString(PENDING_KEY, "") ?: "")
+            .split(',')
+            .mapNotNull { it.toLongOrNull() }
+        if (ids.isEmpty()) return
+        ids.forEach { deleteDownloaded(it) }
+        prefs.edit().remove(PENDING_KEY).apply()
     }
 
     /** 删除一次下载：既删 DownloadManager 记录，也删落盘的 APK 文件。 */
