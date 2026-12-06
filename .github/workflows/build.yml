@@ -171,11 +171,48 @@ jobs:
           Compress-Archive -Path $stage -DestinationPath $zip -CompressionLevel Optimal
           Get-Item $zip | Format-List Name, Length
 
-      - name: Upload portable artifact
+      # 自解压单文件：7-Zip SFX，双击后解压到 %LOCALAPPDATA%\FlutterJM 并启动。
+      # config.txt 必须放在压缩包**根目录**，SFX 模块才会读到它。
+      - name: Package self-extracting exe
+        shell: pwsh
+        run: |
+          $stage = "FlutterJM-windows-x64"
+          if (-not (Test-Path $stage)) { throw "missing staging dir: $stage" }
+
+          $sevenZip = Join-Path $env:ProgramFiles '7-Zip\7z.exe'
+          if (-not (Test-Path $sevenZip)) {
+            $sevenZip = Join-Path ${env:ProgramFiles(x86)} '7-Zip\7z.exe'
+          }
+          if (-not (Test-Path $sevenZip)) { throw "7-Zip not found on runner" }
+
+          # UTF-8 无 BOM；SFX 只认这种带 ;!@Install@! 标记的配置。
+          $cfg = @(
+            ';!@Install@!UTF-8!',
+            'Title="FlutterJM"',
+            'InstallPath="%LOCALAPPDATA%\FlutterJM"',
+            'RunProgram="flutterjm.exe"',
+            'GUIMode="2"',
+            ';!@InstallEnd@!'
+          ) -join "`r`n"
+          [System.IO.File]::WriteAllText(
+            (Join-Path $stage 'config.txt'),
+            $cfg,
+            (New-Object System.Text.UTF8Encoding($false))
+          )
+
+          $sfx = "FlutterJM-windows-x64.exe"
+          if (Test-Path $sfx) { Remove-Item $sfx -Force }
+          & $sevenZip a -sfx -mx=9 -bso0 -bsp0 $sfx ".\$stage\*"
+          if ($LASTEXITCODE -ne 0) { throw "7z sfx failed with $LASTEXITCODE" }
+          Get-Item $sfx | Format-List Name, Length
+
+      - name: Upload portable artifacts
         uses: actions/upload-artifact@v4
         with:
           name: windows-portable
-          path: FlutterJM-windows-x64-portable.zip
+          path: |
+            FlutterJM-windows-x64-portable.zip
+            FlutterJM-windows-x64.exe
           if-no-files-found: error
 
   # ---------------------------------------------------------------- Release
@@ -230,5 +267,6 @@ jobs:
           body_path: changelog.md
           files: |
             dist/apk/app-release.apk
+            dist/win/FlutterJM-windows-x64.exe
             dist/win/FlutterJM-windows-x64-portable.zip
           fail_on_unmatched_files: true
