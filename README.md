@@ -94,7 +94,7 @@ flutter build windows --release
 ```
 
 APK 产物位于 `build/app/outputs/flutter-apk/app-release.apk`，Windows 产物位于 `build/windows/x64/runner/Release/`（整个目录可打包分发，不需要安装器）。
-CI（`.github/workflows/build.yml`）会在 push 时自动分析、测试并打出**签名 Release APK**，签名材料通过仓库 Secrets（`ANDROID_KEYSTORE_BASE64` 等）注入；`.github/workflows/build-windows.yml` 另外打出 **Windows 便携版** `FlutterJM-windows-x64-portable.zip`（解压即用，内含使用说明），Release 已存在时一并挂到同一个 `build-N` 上。
+CI（`.github/workflows/build.yml`）会在 push 时自动分析、测试，并行打出**签名 Release APK** 与 **Windows 便携版** `FlutterJM-windows-x64-portable.zip`（解压即用，内含使用说明），两个包挂在同一个 `build-N` Release 上。签名材料通过仓库 Secrets（`ANDROID_KEYSTORE_BASE64` 等）注入。
 
 本地构建若遇到 JDK 版本不匹配，需显式指定环境变量并清理残留的 Java daemon：
 

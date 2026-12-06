@@ -1,12 +1,17 @@
-name: Build Android APK
+name: Build & Release
 
+# 一条流水线同时产出 Android APK 和 Windows 便携版，挂到同一个 build-N Release。
+#
+# 为什么合成一条：`github.run_number` 是**每条 workflow 各自计数**的，两个独立
+# workflow 各跑各的，Windows 那条算出来的 build-N 和 Android 的 Release tag
+# 对不上，于是只能挂 artifact、进不了 Release。合成一条 job 依赖链之后，
+# 三个 job 共享同一个 run_number，tag 天然一致。
 on:
   push:
-    # 文档、CI 配置等非代码改动不触发构建
+    # 文档类改动不触发构建；改 CI 本身要跑一次，否则修 workflow 的提交没人验证。
     paths-ignore:
       - '**/*.md'
       - 'docs/**'
-      - '.github/**'
       - 'LICENSE'
   workflow_dispatch:
 
@@ -14,6 +19,7 @@ permissions:
   contents: write
 
 jobs:
+  # ---------------------------------------------------------------- Android
   build:
     name: Flutter analyze, test & build APK
     runs-on: ubuntu-latest
@@ -69,14 +75,131 @@ jobs:
         run: flutter test
 
       # 有了上面的 key.properties，这里打出的直接是签好名的 Release 包
-      # --dart-define=JM_BUILD 必须和下面的 tag_name 用同一个 run_number：
-      # 客户端靠它判断「装的这包是不是最新的」。不注入的话只能用 pubspec 的
-      # 固定 versionCode（+24）去比 build-N，会永远提示有更新。
+      # --dart-define=JM_BUILD 必须和 release job 里的 tag_name 用同一个
+      # run_number：客户端靠它判断「装的这包是不是最新的」。
       - name: Build release APK
         run: >-
           flutter build apk --release
           --target-platform android-arm,android-arm64
           --dart-define=JM_BUILD=${{ github.run_number }}
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------- Windows
+  windows:
+    name: Flutter build Windows x64 portable
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter 3.50.0
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.0
+          cache: true
+
+      - name: Show versions
+        run: flutter --version
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Test
+        continue-on-error: true
+        run: flutter test
+
+      # 同样注入 JM_BUILD，桌面端的「检查更新」才能和 build-N 对上。
+      - name: Build release
+        run: >-
+          flutter build windows --release
+          --dart-define=JM_BUILD=${{ github.run_number }}
+
+      # 便携版：整个 Release 目录（exe + flutter_windows.dll + data/）打成一个
+      # 顶层文件夹，解压就能跑；里面附一份使用说明。
+      #
+      # 注意：这里不能用 PowerShell 的 here-string（@'...'@），它的结束符必须
+      # 顶格，而 YAML 的 block scalar 里所有行都是缩进的，会导致语法错误。
+      - name: Package portable
+        shell: pwsh
+        run: |
+          $out = "build/windows/x64/runner/Release"
+          if (-not (Test-Path $out)) { throw "missing build output: $out" }
+
+          $stage = "FlutterJM-windows-x64"
+          if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+          New-Item -ItemType Directory -Path $stage | Out-Null
+          Copy-Item "$out/*" $stage -Recurse -Force
+
+          # 构建目录里可能残留本机跑出来的下载目录（下载根兜底到 exe 旁边时会有），
+          # 那是用户数据，不能打进包里。
+          foreach ($junk in @("$stage/JMComic", "$stage/share")) {
+            if (Test-Path $junk) { Remove-Item $junk -Recurse -Force }
+          }
+
+          $readme = @(
+            'FlutterJM 便携版（Windows x64）',
+            '==============================',
+            '',
+            '1. 解压到任意目录即可，无需安装。',
+            '2. 双击 flutterjm.exe 运行。',
+            '3. 不要单独移动 flutterjm.exe：data 目录和 flutter_windows.dll 必须和它放在一起。',
+            '4. 不建议放在 Program Files 等需要管理员权限的目录（以管理员运行时，Windows',
+            '   会拦截应用打开资源管理器，下载目录也可能不可写）。',
+            '5. 下载目录默认在 文档\JMComic，可在 设置 → 下载目录 里更改。',
+            '6. 升级时直接用新版覆盖本目录即可，下载的章节不会被删。',
+            '',
+            'FlutterJM portable (Windows x64)',
+            '--------------------------------',
+            'Unzip anywhere and run flutterjm.exe. Keep data/ and flutter_windows.dll next to',
+            'the exe. Avoid Program Files (running elevated blocks opening Explorer and may',
+            'make the download folder unwritable). Downloads go to Documents\JMComic by default.'
+          ) -join "`n"
+          Set-Content -Path "$stage/README-便携版.txt" -Value $readme -Encoding utf8
+
+          $zip = "FlutterJM-windows-x64-portable.zip"
+          if (Test-Path $zip) { Remove-Item $zip -Force }
+          Compress-Archive -Path $stage -DestinationPath $zip -CompressionLevel Optimal
+          Get-Item $zip | Format-List Name, Length
+
+      - name: Upload portable artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-portable
+          path: FlutterJM-windows-x64-portable.zip
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------- Release
+  release:
+    name: Publish Release
+    needs: [build, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download APK
+        uses: actions/download-artifact@v4
+        with:
+          name: android-apk
+          path: dist/apk
+
+      - name: Download portable zip
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-portable
+          path: dist/win
 
       - name: Generate changelog from branch commits
         run: |
@@ -99,11 +222,13 @@ jobs:
           } > changelog.md
           cat changelog.md
 
-      - name: Publish APK to GitHub Release
+      - name: Publish APK + Windows portable to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
           name: FlutterJM Build ${{ github.run_number }}
           body_path: changelog.md
-          files: build/app/outputs/flutter-apk/app-release.apk
+          files: |
+            dist/apk/app-release.apk
+            dist/win/FlutterJM-windows-x64-portable.zip
           fail_on_unmatched_files: true

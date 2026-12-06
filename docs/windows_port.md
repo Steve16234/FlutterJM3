@@ -145,8 +145,9 @@ Windows 的应用支持目录由 exe 的版本信息推导（`CompanyName` + `Pr
 - **单实例 / 文件关联 / 托盘**：不在本次范围内。
 - **本机已验证 `flutter build windows --release`**：开发机安装了 VS 2022 Build
   Tools（工作负载「使用 C++ 的桌面开发」，17.14 / MSVC 14.44 / SDK 10.0.26100）
-  后本地构建通过。CI 里 `.github/workflows/build-windows.yml` 用 `windows-latest`
-  再复核一次。
+  后本地构建通过。CI 里 `.github/workflows/build.yml` 的 `windows` job 用
+  `windows-latest` 再复核一次，并把便携版 zip 和 APK 一起挂到同一个
+  `build-N` Release。
 
 ### 沉浸式无边框标题栏
 
