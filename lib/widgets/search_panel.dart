@@ -378,6 +378,7 @@ class _DiscoverSearchPanelState extends State<DiscoverSearchPanel> {
                 return OpenableAlbumCard(
                   album: visible[index],
                   imgHost: imgHost,
+                  index: index,
                 );
               },
               childCount: visible.length + (_loading ? 1 : 0),

@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart';
 
@@ -44,11 +43,9 @@ class _OfflineScreenState extends State<OfflineScreen>
   }
 
   Future<void> _loadRoot() async {
-    try {
-      final path = await const MethodChannel('flutterjm/storage')
-          .invokeMethod<String>('rootPath');
-      if (mounted) setState(() => _rootPath = path);
-    } catch (_) {}
+    // 走跨平台存储层：Android 是外部私有目录，桌面端是 <文档>/JMComic。
+    final path = await DownloadService.storageRootPath();
+    if (mounted) setState(() => _rootPath = path);
   }
 
   @override

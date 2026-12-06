@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart';
 import 'package:provider/provider.dart';
@@ -285,7 +286,15 @@ class _ReaderScreenState extends State<ReaderScreen>
                 onTap: () => setState(() => _showBars = !_showBars),
                 child: Stack(
                   children: <Widget>[
-                    Positioned.fill(child: _buildContent()),
+                    Positioned.fill(
+                      // 桌面端键盘翻页：方向键 / 空格 / PageUp / PageDown / Home / End。
+                      // 挂在内容层，焦点只在阅读器内，不会和顶栏按钮抢事件。
+                      child: Focus(
+                        autofocus: true,
+                        onKeyEvent: _onKeyEvent,
+                        child: _buildContent(),
+                      ),
+                    ),
                     // 顶部 / 底部栏，点击画面切换显隐（动画时长与位移不变）。
                     AnimatedPositioned(
                       duration: _barsDuration,
@@ -400,6 +409,39 @@ class _ReaderScreenState extends State<ReaderScreen>
       duration: _progressDuration,
       curve: Curves.easeOut,
     );
+  }
+
+  /// 桌面端键盘翻页：一页正好一屏，所以按页跳转与滚轮滚一屏等价。
+  ///
+  /// 只处理「翻页」这一类按键；Esc / Alt+← 由 `DesktopNavigationShortcuts`
+  /// 统一负责返回，避免两处抢同一个键。
+  KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    final total = _data?.pages.length ?? 0;
+    if (total < 1) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.arrowDown ||
+        key == LogicalKeyboardKey.pageDown ||
+        key == LogicalKeyboardKey.space) {
+      _jumpToPage(_currentPage + 1);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowUp ||
+        key == LogicalKeyboardKey.pageUp) {
+      _jumpToPage(_currentPage - 1);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.home) {
+      _jumpToPage(1);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.end) {
+      _jumpToPage(total);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
   }
 
   /// 空页是因为未登录：回到主框架并切到「登录」页签。

@@ -64,6 +64,19 @@ void main() {
     expect(seen.last.body, contains('123456'));
   });
 
+  test('取消收藏：POST favorite + aid，服务端返回 type=remove', () async {
+    final client = clientWith(<String, dynamic>{
+      'favorite': <String, dynamic>{'status': 'ok', 'type': 'remove'},
+    });
+    await client.removeFavorite('123456');
+    expect(seen.last.method, 'POST');
+    expect(seen.last.path, '/favorite');
+    expect(seen.last.body, contains('name="aid"'));
+    expect(seen.last.body, contains('123456'));
+    // 状态已经正确，不应再多发一次 toggle。
+    expect(seen.where((r) => r.path == '/favorite').length, 1);
+  });
+
   test('浏览历史：GET watch_list?page=3', () async {
     final client = clientWith(<String, dynamic>{
       'watch_list': <String, dynamic>{

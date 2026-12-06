@@ -65,8 +65,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('将删除已缓存的页图和章节列表，清理后再进入需要重新下载。'), findsOneWidget);
 
-    // 确认清理：prism 的 `AlertDialog` 用 prism 的按钮（`FilledButton` = 默认动作）
-    await tester.tap(find.widgetWithText(FilledButton, '清理'));
+    // 确认清理：prism 的 `AlertDialog` 要求 actions 用 `TextButton`
+    // （它会给最后一个动作自动套 primary 填充）。页面上还有一个「清理」按钮，
+    // 所以要限定在对话框里找。
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.widgetWithText(TextButton, '清理'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('缓存已清理'), findsOneWidget);
 

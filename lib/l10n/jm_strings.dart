@@ -89,7 +89,8 @@ class JmStrings {
   String get settingsNotConnected => _v('settingsNotConnected');
   String get settingsDownload => _v('settingsDownload');
   String get settingsShowInGallery => _v('settingsShowInGallery');
-  String get settingsShowInGallerySubtitle => _v('settingsShowInGallerySubtitle');
+  String get settingsShowInGallerySubtitle =>
+      _v('settingsShowInGallerySubtitle');
   String get galleryOn => _v('galleryOn');
   String get galleryOff => _v('galleryOff');
   String get settingsCache => _v('settingsCache');
@@ -137,9 +138,10 @@ class JmStrings {
   String get blockContentHidden => _v('blockContentHidden');
   String get blockContentHiddenBody => _v('blockContentHiddenBody');
   String get blockDirectAskTitle => _v('blockDirectAskTitle');
-  String blockDirectAskBody(String name, String matched) => _v('blockDirectAskBody')
-      .replaceAll('{name}', name)
-      .replaceAll('{matched}', matched);
+  String blockDirectAskBody(String name, String matched) =>
+      _v('blockDirectAskBody')
+          .replaceAll('{name}', name)
+          .replaceAll('{matched}', matched);
   String get blockDirectContinue => _v('blockDirectContinue');
 
   // ------------------------------------------------------------ 本地收藏分组
@@ -172,6 +174,19 @@ class JmStrings {
   // ------------------------------------------------------------ 应用更新
 
   String get settingsCheckUpdate => _v('settingsCheckUpdate');
+  String get settingsUpdateDesktop => _v('settingsUpdateDesktop');
+  String get updateOpenRelease => _v('updateOpenRelease');
+  String get settingsDownloadDir => _v('settingsDownloadDir');
+  String get settingsDownloadDirFailed => _v('settingsDownloadDirFailed');
+  String get downloadDirCustom => _v('downloadDirCustom');
+  String get openFolder => _v('openFolder');
+  String get changeDir => _v('changeDir');
+  String get pickFolder => _v('pickFolder');
+  String get useDefaultDir => _v('useDefaultDir');
+  String get downloadDirChanged => _v('downloadDirChanged');
+  String get downloadDirChangeFailed => _v('downloadDirChangeFailed');
+  String get downloadDirCopied => _v('downloadDirCopied');
+  String get downloadDirOpenFailed => _v('downloadDirOpenFailed');
   String settingsCurrentVersion(String version) =>
       _v('settingsCurrentVersion').replaceAll('{version}', version);
   String get settingsGitHub => _v('settingsGitHub');
@@ -193,9 +208,10 @@ class JmStrings {
   String blockAddedName(String name) =>
       _v('blockAddedName').replaceAll('{name}', name);
 
-  String cacheStats(String disk, String memory) => _v('cacheStats')
-      .replaceAll('{disk}', disk)
-      .replaceAll('{memory}', memory);
+  String cacheStats(String disk, String memory) =>
+      _v('cacheStats')
+          .replaceAll('{disk}', disk)
+          .replaceAll('{memory}', memory);
 
   String switchedHost(String host) =>
       _v('settingsSwitchedHost').replaceAll('{host}', host);
@@ -219,8 +235,7 @@ class JmStrings {
 
   // ------------------------------------------------------------ 阅读器
 
-  String pageLabel(int page) =>
-      _v('readerPage').replaceAll('{page}', '$page');
+  String pageLabel(int page) => _v('readerPage').replaceAll('{page}', '$page');
   String get readerPageJumpHint => _v('readerPageJumpHint');
   String get readerPageInputHint => _v('readerPageInputHint');
 
@@ -263,12 +278,12 @@ class JmStrings {
       _v('offlineDownloadList').replaceAll('{count}', '$count');
   String offlineStorage(String path) =>
       _v('offlineStorage').replaceAll('{path}', path);
-  String offlineProgress(int done, int total, String method) => _v(
-        'offlineProgress',
-      )
+  String offlineProgress(int done, int total, String method) =>
+      _v('offlineProgress')
           .replaceAll('{done}', '$done')
           .replaceAll('{total}', '$total')
           .replaceAll('{method}', method);
+
   /// 页数单位（离线卡片的小字里用）。
   String get offlinePageUnit => _v('offlinePageUnit');
   String get offlineDownloadingNow => _v('offlineDownloadingNow');
@@ -347,9 +362,10 @@ class JmStrings {
   String get shareZipWhole => _v('shareZipWhole');
   String get shareImagesSelected => _v('shareImagesSelected');
   String get shareNoPages => _v('shareNoPages');
-  String shareSelection(int total, int selected) => _v('shareSelection')
-      .replaceAll('{total}', '$total')
-      .replaceAll('{selected}', '$selected');
+  String shareSelection(int total, int selected) =>
+      _v('shareSelection')
+          .replaceAll('{total}', '$total')
+          .replaceAll('{selected}', '$selected');
   String shareZipSelected(int count) =>
       _v('shareZipSelected').replaceAll('{count}', '$count');
 
@@ -365,9 +381,10 @@ class JmStrings {
   String get commentSpoiler => _v('commentSpoiler');
   String get commentSpoilerBody => _v('commentSpoilerBody');
   String get commentSpoilerNote => _v('commentSpoilerNote');
-  String commentMore(int shown, int total) => _v('commentMore')
-      .replaceAll('{shown}', '$shown')
-      .replaceAll('{total}', '$total');
+  String commentMore(int shown, int total) =>
+      _v('commentMore')
+          .replaceAll('{shown}', '$shown')
+          .replaceAll('{total}', '$total');
 
   String downloadAdded(String name) =>
       _v('downloadAdded').replaceAll('{name}', name);
@@ -401,7 +418,8 @@ class JmStrings {
   String timeDaysAgo(int n) => _v('timeDaysAgo').replaceAll('{n}', '$n');
   String get unitHundredMillion => _v('unitHundredMillion');
   String get unitTenThousand => _v('unitTenThousand');
-  String errLineCode(int code) => _v('errLineCode').replaceAll('{code}', '$code');
+  String errLineCode(int code) =>
+      _v('errLineCode').replaceAll('{code}', '$code');
   String errDownloadHttp(int code) =>
       _v('errDownloadHttp').replaceAll('{code}', '$code');
   String errImageLoad(int code) =>
@@ -447,6 +465,10 @@ class JmStrings {
   String get loginFirst => _v('loginFirst');
   String get favoriteAdded => _v('favoriteAdded');
   String get favoriteRemoved => _v('favoriteRemoved');
+  String get favoriteRemove => _v('favoriteRemove');
+  String favoriteRemoveConfirm(String name) =>
+      _v('favoriteRemoveConfirm').replaceAll('{name}', name);
+  String get favoriteToggleFailed => _v('favoriteToggleFailed');
   String get trackAdded => _v('trackAdded');
   String get trackRemoved => _v('trackRemoved');
   String get wholeAlbum => _v('wholeAlbum');
@@ -454,15 +476,14 @@ class JmStrings {
   String get noBody => _v('noBody');
   String get notificationDetail => _v('notificationDetail');
 
-  String albumIdLabel(String id) =>
-      _v('albumIdLabel').replaceAll('{id}', id);
-  String albumIdCopied(String id) =>
-      _v('albumIdCopied').replaceAll('{id}', id);
+  String albumIdLabel(String id) => _v('albumIdLabel').replaceAll('{id}', id);
+  String albumIdCopied(String id) => _v('albumIdCopied').replaceAll('{id}', id);
   String chaptersFailed(String error) =>
       _v('chaptersFailed').replaceAll('{error}', error);
   String wholeAlbumPages(int count) =>
       _v('wholeAlbumPages').replaceAll('{count}', '$count');
-  String loadFailed(String error) => _v('loadFailed').replaceAll('{error}', error);
+  String loadFailed(String error) =>
+      _v('loadFailed').replaceAll('{error}', error);
   String refreshFailed(String error) =>
       _v('refreshFailed').replaceAll('{error}', error);
 }
@@ -566,9 +587,25 @@ const Map<String, String> _zhHans = <String, String>{
   'favoriteSyncNone': '没有需要同步的收藏',
   'favoriteSyncDone': '已同步 {count} 部到云端',
   'favoriteSyncFailed': '同步失败：{error}',
+  'favoriteRemove': '取消收藏',
+  'favoriteRemoveConfirm': '确定要取消收藏「{name}」吗？',
+  'favoriteToggleFailed': '收藏状态未能同步，请刷新后重试',
   'searchInList': '搜索标题或标签',
   'historyCleared': '已清空浏览历史',
   'settingsCheckUpdate': '检查更新',
+  'settingsUpdateDesktop': '桌面版：检查更新后由浏览器打开发布页',
+  'updateOpenRelease': '打开发布页',
+  'settingsDownloadDir': '下载目录',
+  'settingsDownloadDirFailed': '无法创建下载目录，点此重试',
+  'downloadDirCustom': '自定义',
+  'openFolder': '打开',
+  'changeDir': '更改',
+  'pickFolder': '选择文件夹…',
+  'useDefaultDir': '恢复默认',
+  'downloadDirChanged': '下载目录已切换',
+  'downloadDirChangeFailed': '无法使用该目录',
+  'downloadDirCopied': '打不开资源管理器（以管理员运行时会被系统拦截），路径已复制到剪贴板',
+  'downloadDirOpenFailed': '打不开下载目录，请手动到「文档/JMComic」查看',
   'settingsCurrentVersion': '当前版本 {version}',
   'settingsGitHub': 'GitHub 开源地址',
   'updateNone': '已是最新版本',
@@ -803,6 +840,19 @@ const Map<String, String> _zhHant = <String, String>{
   'settingsShowInGallerySubtitle': '開啟後離線漫畫會出現在系統相簿；關閉則隱藏',
   'galleryOn': '離線漫畫已加入相簿',
   'galleryOff': '離線漫畫已從相簿隱藏',
+  'settingsDownloadDir': '下載目錄',
+  'settingsDownloadDirFailed': '無法建立下載目錄，點此重試',
+  'downloadDirCustom': '自訂',
+  'openFolder': '開啟',
+  'changeDir': '變更',
+  'pickFolder': '選擇資料夾…',
+  'useDefaultDir': '恢復預設',
+  'downloadDirChanged': '下載目錄已切換',
+  'downloadDirChangeFailed': '無法使用該目錄',
+  'downloadDirCopied': '無法開啟檔案總管（以系統管理員執行時會被系統攔截），路徑已複製到剪貼簿',
+  'downloadDirOpenFailed': '打不開下載目錄，請手動到「文件/JMComic」查看',
+  'settingsUpdateDesktop': '桌面版：檢查更新後由瀏覽器開啟發佈頁',
+  'updateOpenRelease': '開啟發佈頁',
   'settingsCache': '快取',
   'settingsPageCache': '頁圖快取',
   'cacheCounting': '統計中…',
@@ -868,6 +918,9 @@ const Map<String, String> _zhHant = <String, String>{
   'favoriteSyncNone': '沒有需要同步的收藏',
   'favoriteSyncDone': '已同步 {count} 部到雲端',
   'favoriteSyncFailed': '同步失敗：{error}',
+  'favoriteRemove': '取消收藏',
+  'favoriteRemoveConfirm': '確定要取消收藏「{name}」嗎？',
+  'favoriteToggleFailed': '收藏狀態未能同步，請重新整理後重試',
   'searchInList': '搜尋標題或標籤',
   'historyCleared': '已清空瀏覽歷史',
   'blockClearAll': '清空全部',
@@ -1084,7 +1137,7 @@ const Map<String, String> _en = <String, String>{
   'settingsLowPerf': 'Low performance mode',
   'settingsLowPerfSubtitle':
       'Battery saver glass: turns off dispersion and local frost for smoother, '
-          'cooler rendering',
+      'cooler rendering',
   'lowPerfOn': 'Low performance mode on, glass switched to battery saver tier',
   'settingsLines': 'Endpoints',
   'settingsCurrentLine': 'Current endpoint',
@@ -1095,6 +1148,23 @@ const Map<String, String> _en = <String, String>{
       'Offline comics appear in the system gallery when on, hidden when off',
   'galleryOn': 'Offline comics added to gallery',
   'galleryOff': 'Offline comics hidden from gallery',
+  'settingsDownloadDir': 'Download folder',
+  'settingsDownloadDirFailed': 'Cannot create the download folder; tap to retry',
+  'downloadDirCustom': 'Custom',
+  'openFolder': 'Open',
+  'changeDir': 'Change',
+  'pickFolder': 'Choose folder…',
+  'useDefaultDir': 'Use default',
+  'downloadDirChanged': 'Download folder changed',
+  'downloadDirChangeFailed': 'Cannot use that folder',
+  'downloadDirCopied':
+      'Cannot open Explorer (Windows blocks it when running as administrator); '
+      'the path was copied to the clipboard',
+  'downloadDirOpenFailed':
+      'Cannot open the download folder; look in Documents/JMComic',
+  'settingsUpdateDesktop':
+      'Desktop: update check opens the release page in your browser',
+  'updateOpenRelease': 'Open release page',
   'settingsCache': 'Cache',
   'settingsPageCache': 'Page cache',
   'cacheCounting': 'Counting…',
@@ -1102,11 +1172,11 @@ const Map<String, String> _en = <String, String>{
   'cacheStats': 'Disk {disk} · Memory {memory}',
   'settingsCacheNote':
       'Pages you have read are cached locally, so reopening the reader after '
-          'a restart needs no extra download.',
+      'a restart needs no extra download.',
   'settingsClearCache': 'Clear cache',
   'settingsClearCacheBody':
       'This deletes cached pages and chapter lists; the next visit downloads '
-          'them again.',
+      'them again.',
   'settingsCacheCleared': 'Cache cleared',
   'settingsSwitchedHost': 'Switched to {host}',
   'settingsAbout': 'About',
@@ -1117,11 +1187,10 @@ const Map<String, String> _en = <String, String>{
   'settingsDisclaimerTitle': 'Disclaimer',
   'settingsDisclaimerBody':
       'This app is a technical demo. Data comes from third-party public '
-          'gateways and all content remains the property of its authors.',
+      'gateways and all content remains the property of its authors.',
   'settingsLanguage': 'Language',
   'settingsBlock': 'Content block',
-  'settingsBlockSubtitle':
-      'Hide works with blocked tags or authors, and comments with blocked words',
+  'settingsBlockSubtitle': 'Hide works with blocked tags or authors, and comments with blocked words',
   'blockTags': 'Blocked tags',
   'blockAuthors': 'Blocked authors',
   'blockTagHint': 'Works with these tags will be hidden',
@@ -1134,18 +1203,19 @@ const Map<String, String> _en = <String, String>{
   'blockCommentWordHint': 'Comments containing these words will be hidden',
   'blockAddCommentWord': 'Add comment word',
   'blockEmptyCommentWords': 'No blocked comment words yet',
-  'blockLongPressHint': 'Long-press a tag on an album page to block the tag, '
+  'blockLongPressHint':
+      'Long-press a tag on an album page to block the tag, '
       'or long-press an album card to block its author',
   'blockConfirmTagTitle': 'Block this tag?',
-  'blockConfirmTagBody':
-      'Works containing “{tag}” will be hidden. You can undo this in Content block.',
+  'blockConfirmTagBody': 'Works containing “{tag}” will be hidden. You can undo this in Content block.',
   'commentBlockedNotice': '{count} comments hidden by blocked words',
   'blockActionTag': 'Block this tag',
   'blockActionAuthor': 'Block this author',
   'blockAdded': 'Added to block list',
   'blockRemoved': 'Removed from block list',
   'blockContentHidden': 'Work blocked',
-  'blockContentHiddenBody': 'This work matches your content block rules and will not be loaded',
+  'blockContentHiddenBody':
+      'This work matches your content block rules and will not be loaded',
   'blockDirectAskTitle': 'This work matches your block rules',
   'blockDirectAskBody': '"{name}" matched the blocked term "{matched}". You opened it by entering its number directly. Still view it?',
   'blockDirectContinue': 'View anyway',
@@ -1190,7 +1260,8 @@ const Map<String, String> _en = <String, String>{
   'showPassword': 'Show password',
   'hidePassword': 'Hide password',
   'accountMissing': 'Enter your account and password',
-  'accountFootnote': 'Stays signed in; sign in again if the server expires the session',
+  'accountFootnote':
+      'Stays signed in; sign in again if the server expires the session',
   'profileFallback': 'Signed in',
   'myContent': 'My content',
   'myFavorites': 'Favorites',
@@ -1201,7 +1272,8 @@ const Map<String, String> _en = <String, String>{
   'trackingEmpty': 'Not following anything yet',
   'notifications': 'Notifications',
   'logout': 'Sign out',
-  'logoutBody': 'Favoriting and commenting need you to sign in again after signing out.',
+  'logoutBody':
+      'Favoriting and commenting need you to sign in again after signing out.',
   'logoutConfirm': 'Sign out',
   'loggedOut': 'Signed out',
   'accountNote': 'The session lasts until the server expires it; then the app signs out and asks again.',
@@ -1218,6 +1290,11 @@ const Map<String, String> _en = <String, String>{
   'sectionRelated': 'Related',
   'loginFirst': 'Sign in from the bottom bar first',
   'favoriteAdded': 'Added to favorites',
+  'favoriteRemoved': 'Removed from favorites',
+  'favoriteRemove': 'Remove from favorites',
+  'favoriteRemoveConfirm': 'Remove "{name}" from your favorites?',
+  'favoriteToggleFailed':
+      'Could not sync the favorite state. Refresh and try again.',
   'trackAdded': 'Following',
   'trackRemoved': 'Unfollowed',
   'albumIdCopied': 'Comic ID copied: {id}',
@@ -1338,7 +1415,8 @@ const Map<String, String> _en = <String, String>{
   'errLineCode': 'Endpoint returned {code}',
   'errDownloadHttp': 'Download failed: HTTP {code}',
   'errImageLoad': 'Image failed to load ({code})',
-  'offlineReaderMissing': 'Downloaded pages are gone, the files may have been moved or deleted',
+  'offlineReaderMissing':
+      'Downloaded pages are gone, the files may have been moved or deleted',
   'offlineReaderLoading': 'Reading offline page…',
   'offlineReaderNoPages': 'This chapter has no offline pages',
   'offlineReaderFailed': 'Failed to read the offline page',
@@ -1376,8 +1454,7 @@ const Map<String, String> _ja = <String, String>{
   'themeLight': 'ライト',
   'themeDark': 'ダーク',
   'settingsLowPerf': '低パフォーマンスモード',
-  'settingsLowPerfSubtitle':
-      '省電力グラスに切り替え：色分散とローカルフロストをオフにし、より滑らかで発熱しにくくします',
+  'settingsLowPerfSubtitle': '省電力グラスに切り替え：色分散とローカルフロストをオフにし、より滑らかで発熱しにくくします',
   'lowPerfOn': '低パフォーマンスモードをオン、グラスを省電力モードに切り替えました',
   'settingsLines': '回線',
   'settingsCurrentLine': '現在の回線',
@@ -1387,6 +1464,20 @@ const Map<String, String> _ja = <String, String>{
   'settingsShowInGallerySubtitle': 'オンにするとオフライン漫画が端末のギャラリーに表示されます',
   'galleryOn': 'オフライン漫画をギャラリーに追加しました',
   'galleryOff': 'オフライン漫画をギャラリーから隠しました',
+  'settingsDownloadDir': 'ダウンロード先',
+  'settingsDownloadDirFailed': 'ダウンロード先を作成できません。タップで再試行',
+  'downloadDirCustom': 'カスタム',
+  'openFolder': '開く',
+  'changeDir': '変更',
+  'pickFolder': 'フォルダーを選択…',
+  'useDefaultDir': '既定に戻す',
+  'downloadDirChanged': 'ダウンロード先を変更しました',
+  'downloadDirChangeFailed': 'そのフォルダーは使用できません',
+  'downloadDirCopied': 'エクスプローラーを開けません（管理者として実行中はブロックされます）。パスをクリップボードにコピーしました',
+  'downloadDirOpenFailed':
+      'ダウンロード先を開けません。「ドキュメント/JMComic」を確認してください',
+  'settingsUpdateDesktop': 'デスクトップ版：更新確認はブラウザでリリースページを開きます',
+  'updateOpenRelease': 'リリースページを開く',
   'settingsCache': 'キャッシュ',
   'settingsPageCache': 'ページキャッシュ',
   'cacheCounting': '集計中…',
@@ -1403,7 +1494,8 @@ const Map<String, String> _ja = <String, String>{
   'settingsRenderEngine': 'レンダラー',
   'settingsRenderEngineValue': 'Flutter · prism_ui · 予測型戻るアニメーション',
   'settingsDisclaimerTitle': '免責事項',
-  'settingsDisclaimerBody': '本アプリは技術デモです。データは第三者の公開ゲートウェイから取得しており、'
+  'settingsDisclaimerBody':
+      '本アプリは技術デモです。データは第三者の公開ゲートウェイから取得しており、'
       'コンテンツの著作権は原作者に帰属します。',
   'settingsLanguage': '言語',
   'settingsBlock': 'コンテンツブロック',
@@ -1422,8 +1514,7 @@ const Map<String, String> _ja = <String, String>{
   'blockEmptyCommentWords': 'ブロック中のコメント語はありません',
   'blockLongPressHint': '作品詳細ページでタグを長押しするとタグを、作品カードを長押しすると作者をブロックできます',
   'blockConfirmTagTitle': 'このタグをブロックしますか？',
-  'blockConfirmTagBody':
-      '「{tag}」を含む作品は表示されなくなります。「コンテンツブロック」で解除できます。',
+  'blockConfirmTagBody': '「{tag}」を含む作品は表示されなくなります。「コンテンツブロック」で解除できます。',
   'commentBlockedNotice': 'ブロック語を含むコメントを {count} 件非表示にしました',
   'blockActionTag': 'このタグをブロック',
   'blockActionAuthor': 'この作者をブロック',
@@ -1432,7 +1523,8 @@ const Map<String, String> _ja = <String, String>{
   'blockContentHidden': '作品がブロックされています',
   'blockContentHiddenBody': 'この作品はブロック設定に一致するため読み込みません',
   'blockDirectAskTitle': 'この作品はブロック設定に一致します',
-  'blockDirectAskBody': '「{name}」はブロック語「{matched}」に一致しました。番号を直接入力して開きましたが、表示しますか？',
+  'blockDirectAskBody':
+      '「{name}」はブロック語「{matched}」に一致しました。番号を直接入力して開きましたが、表示しますか？',
   'blockDirectContinue': 'それでも表示',
   'folderAll': 'すべて',
   'folderUngrouped': '未分類',
@@ -1502,6 +1594,10 @@ const Map<String, String> _ja = <String, String>{
   'sectionRelated': '関連作品',
   'loginFirst': '先に下部の「ログイン」からログインしてください',
   'favoriteAdded': 'お気に入りに追加しました',
+  'favoriteRemoved': 'お気に入りから削除しました',
+  'favoriteRemove': 'お気に入り解除',
+  'favoriteRemoveConfirm': '「{name}」をお気に入りから削除しますか？',
+  'favoriteToggleFailed': 'お気に入りの状態を同期できませんでした。更新してから再試行してください',
   'trackAdded': 'フォローしました',
   'trackRemoved': 'フォローを解除しました',
   'albumIdCopied': '作品番号をコピー: {id}',

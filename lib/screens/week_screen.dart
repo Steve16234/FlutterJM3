@@ -215,6 +215,7 @@ class _WeekDetailScreenState extends State<_WeekDetailScreen> {
               (context, index) => OpenableAlbumCard(
                 album: albums[index],
                 imgHost: imgHost,
+                index: index,
               ),
               childCount: albums.length,
             ),

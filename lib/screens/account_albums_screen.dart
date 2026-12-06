@@ -233,6 +233,7 @@ class _AccountAlbumsScreenState extends State<AccountAlbumsScreen> {
                 return OpenableAlbumCard(
                   album: visible[index],
                   imgHost: imgHost,
+                  index: index,
                 );
               },
               childCount: visible.length + (_more ? 1 : 0),

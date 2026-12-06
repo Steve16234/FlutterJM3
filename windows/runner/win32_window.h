@@ -55,6 +55,26 @@ class Win32Window {
   // Return a RECT representing the bounds of the current client area.
   RECT GetClientArea();
 
+  // ── 自绘标题栏的窗口操作（由 flutterjm/window 通道调用）──────────
+  void Minimize();
+  // 最大化/还原切换；返回切换后是否处于最大化。
+  bool ToggleMaximize();
+  void Maximize();
+  void Restore();
+  void Close();
+  // 注意：不能叫 IsMaximized —— Windows 头文件把它定义成 IsZoomed 宏。
+  bool IsWindowMaximized() const;
+  // 开始一次「拖动窗口」：模拟点击标题栏并交还给系统的 move/size 循环。
+  void StartDragging();
+
+  // 弹出系统文件夹选择框（IFileOpenDialog + FOS_PICKFOLDERS）。
+  // 返回选中目录的绝对路径；用户取消或失败时返回空串。
+  std::wstring PickFolder();
+
+  // 用系统默认方式打开一个路径（ShellExecute）：目录会在资源管理器里打开，
+  // 文件会用关联程序打开。成功返回 true。
+  static bool OpenPath(const std::wstring& path);
+
  protected:
   // Processes and route salient window messages for mouse handling,
   // size change and DPI. Delegates handling of these to member overloads that

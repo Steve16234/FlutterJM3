@@ -49,19 +49,39 @@
 | 层 | 实现 |
 |---|---|
 | 应用根 | `prism.PrismApp`（替代 MaterialApp），`AppState` 经 Provider 注入 |
-| 网络 | `GatewayClient`：线路清单 AES-256-ECB 解密、时间签名 Token、响应 base64 密文解密、重试与 401 处理 |
+| 网络 | `GatewayClient`：线路清单 AES-256-ECB 解密、时间签名 Token、响应 base64 密文解密、重试与 401 处理；桌面端经 `JmHttpClient` 读 Windows 系统代理 |
 | 图片 | `PageImageLoader` 三层缓存（解码图 / 字节 / 磁盘）+ `ImageUnscrambler` 乱序还原 + 引用计数 |
 | 状态 | `AppState`（ChangeNotifier）统一承载登录态、线路、主题、语言、搜索历史 |
 | 持久化 | `SettingsStore` 写 `settings.json`；阅读进度、章节索引、缓存各自落盘 |
+| 离线存储 | `PlatformStorage`：Android 走 `flutterjm/storage` 原生通道（MediaStore 入库 + 外部私有目录），Windows / Linux / macOS 直接读写 `<文档>/JMComic` |
+| 平台能力 | `PlatformCaps`：相册 / 系统分享面板 / 应用内安装 APK 的有无，界面按它决定展示哪些入口 |
+| 窗口 | `WindowPlatform` + `window_title_bar.dart`：Windows 无边框自绘标题栏（`flutterjm/window` 通道）；其它平台用系统标题栏 |
 | 设计系统 | 内联 `packages/prism_ui`（path 依赖），含液态玻璃 shader 与 glyph 图标 |
 
 核心模块位于 `lib/core/`（网关、缓存、图片管线、下载、离线源、设置等），页面位于 `lib/screens/`，共享组件位于 `lib/ui/`。领域枚举（主题、语言）与 UI 库解耦，仅在 `lib/main.dart` 做一次映射。
+
+## 平台支持
+
+| 能力 | Android | Windows 桌面 |
+|---|---|---|
+| 布局 | 底部浮动 dock（< 720dp） | 左侧竖向玻璃胶囊（≥ 720dp），无边框窗口 + 沉浸式自绘标题栏 |
+| 离线下载目录 | `Android/data/<包名>/files/JMComic` | `%USERPROFILE%\Documents\JMComic` |
+| 相册入库 | 设置页开关（MediaStore） | 无此概念，开关不展示；设置页可直接打开下载目录 |
+| 分享页 / 章节 | 系统分享面板 | 在资源管理器中定位 zip（`explorer /select`） |
+| 检查更新 | 系统下载器拉 APK + 拉起安装器 | 用默认浏览器打开发布页 |
+| 返回 | 系统返回手势 / 返回键 | `Esc`、`Alt+←`、鼠标侧键 |
+| 阅读器翻页 | 纵向滚动 / 拖进度条 | 以上再加 `↑` `↓` `空格` `PageUp` `PageDown` `Home` `End` |
+| 输入 | 触摸 | 鼠标滚轮 / 拖拽滚动（含侧边滚动条）、键盘 |
+
+桌面端与 Android 共用同一套代码，差异都收敛在 `lib/core/platform_caps.dart`（能力判断）、`lib/core/platform_storage.dart`（离线存储）与 `windows/runner`（窗口标题、最小尺寸、应用名与图标）。细节见 [docs/windows_port.md](docs/windows_port.md)。
+
 
 ## 环境要求
 
 - Flutter：**3.50.0**（CI 锁定版本；本地需 ≥ 3.47，见 `packages/prism_ui/pubspec.yaml`）
 - Dart SDK：`^3.14.0`（`pubspec.yaml`）
 - Android 构建：JDK **21**（CI 使用 Temurin 21）+ Android SDK
+- Windows 构建：Windows 10 1809+ / Windows 11 + **Visual Studio 2022**（工作负载「使用 C++ 的桌面开发」，含 Windows 10/11 SDK；Build Tools 版亦可）
 
 ## 构建与运行
 
@@ -70,9 +90,11 @@ flutter pub get
 flutter analyze          # 静态分析
 flutter test             # 运行测试
 flutter build apk --release
+flutter build windows --release
 ```
 
-产物位于 `build/app/outputs/flutter-apk/app-release.apk`。CI（`.github/workflows/build.yml`）会在 push 时自动分析、测试并打出**签名 Release APK**，签名材料通过仓库 Secrets（`ANDROID_KEYSTORE_BASE64` 等）注入。
+APK 产物位于 `build/app/outputs/flutter-apk/app-release.apk`，Windows 产物位于 `build/windows/x64/runner/Release/`（整个目录可打包分发，不需要安装器）。
+CI（`.github/workflows/build.yml`）会在 push 时自动分析、测试并打出**签名 Release APK**，签名材料通过仓库 Secrets（`ANDROID_KEYSTORE_BASE64` 等）注入；`.github/workflows/build-windows.yml` 另外打出 **Windows 便携版** `FlutterJM-windows-x64-portable.zip`（解压即用，内含使用说明），Release 已存在时一并挂到同一个 `build-N` 上。
 
 本地构建若遇到 JDK 版本不匹配，需显式指定环境变量并清理残留的 Java daemon：
 

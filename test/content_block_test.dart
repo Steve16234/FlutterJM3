@@ -6,7 +6,12 @@ void main() {
   group('isAlbumBlocked', () {
     test('无规则时不屏蔽', () {
       expect(
-        isAlbumBlocked(blockedTags: [], blockedAuthors: [], tags: ['tag1'], author: '作者A'),
+        isAlbumBlocked(
+          blockedTags: [],
+          blockedAuthors: [],
+          tags: ['tag1'],
+          author: '作者A',
+        ),
         isFalse,
       );
     });
@@ -25,11 +30,7 @@ void main() {
 
     test('作者命中单个字符串', () {
       expect(
-        isAlbumBlocked(
-          blockedTags: [],
-          blockedAuthors: ['作者A'],
-          author: '作者A',
-        ),
+        isAlbumBlocked(blockedTags: [], blockedAuthors: ['作者A'], author: '作者A'),
         isTrue,
       );
     });
@@ -151,10 +152,7 @@ void main() {
     });
 
     test('中文子串命中', () {
-      expect(
-        isCommentBlocked(content: '加群领取福利', blockedWords: ['加群']),
-        isTrue,
-      );
+      expect(isCommentBlocked(content: '加群领取福利', blockedWords: ['加群']), isTrue);
     });
 
     test('屏蔽词首尾空白会被忽略', () {
@@ -178,6 +176,66 @@ void main() {
           blockedWords: const <String>['加群', '主页'],
         ),
         '主页',
+      );
+    });
+  });
+
+  group('findMatchedBlockTerm', () {
+    test('标签子串命中时返回原屏蔽词', () {
+      expect(
+        findMatchedBlockTerm(
+          blockedTags: const <String>['NTR'],
+          blockedAuthors: const <String>[],
+          tags: const <String>['NTR作品'],
+        ),
+        'NTR',
+      );
+    });
+
+    test('标题命中时返回屏蔽词', () {
+      expect(
+        findMatchedBlockTerm(
+          blockedTags: const <String>['ntr'],
+          blockedAuthors: const <String>[],
+          title: '被NTR的我',
+        ),
+        'ntr',
+      );
+    });
+
+    test('作者精确命中时返回屏蔽词', () {
+      expect(
+        findMatchedBlockTerm(
+          blockedTags: const <String>[],
+          blockedAuthors: const <String>['作者B'],
+          author: '作者A / 作者B',
+        ),
+        '作者B',
+      );
+    });
+
+    test('作者只按整段匹配，不会误命中标签子串', () {
+      expect(
+        findMatchedBlockTerm(
+          blockedTags: const <String>[],
+          blockedAuthors: const <String>['作者A'],
+          tags: const <String>['作者ABC'],
+          author: '作者AB',
+        ),
+        isNull,
+      );
+    });
+
+    test('没有命中时返回 null', () {
+      expect(
+        findMatchedBlockTerm(
+          blockedTags: const <String>['tagX'],
+          blockedAuthors: const <String>['作者Z'],
+          tags: const <String>['tag1'],
+          author: '作者A',
+          title: '普通作品',
+        ),
+        isNull,
       );
     });
   });

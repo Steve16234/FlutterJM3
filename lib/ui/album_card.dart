@@ -6,6 +6,7 @@ import 'package:prism_ui/prism_ui.dart';
 import '../core/image_loader.dart';
 import '../data/models.dart';
 import 'icons/icons.dart';
+import 'motion.dart';
 
 /// 封面图的宽高比（3:4 竖版），和旧 `CoverImage` / 网格 `childAspectRatio` 一致。
 const double _coverRatio = 3 / 4;
@@ -409,12 +410,17 @@ class _AlbumCoverState extends State<_AlbumCover> {
                     key: const ValueKey<String>('placeholder'),
                     child: _placeholder(scheme),
                   )
-                : SizedBox.expand(
-                    key: ValueKey<String>(widget.url),
-                    child: RawImage(
-                      image: image,
-                      fit: BoxFit.cover,
-                      filterQuality: FilterQuality.medium,
+                : JmHoverZoom(
+                    // 桌面端鼠标悬停时封面轻微放大（1.04），放大被外层圆角
+                    // 裁剪吸收，不会溢出卡片、也不挤动相邻元素。手机端不启用。
+                    enabled: jmMotionOn(context),
+                    child: SizedBox.expand(
+                      key: ValueKey<String>(widget.url),
+                      child: RawImage(
+                        image: image,
+                        fit: BoxFit.cover,
+                        filterQuality: FilterQuality.medium,
+                      ),
                     ),
                   ),
           ),

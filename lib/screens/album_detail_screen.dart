@@ -40,6 +40,7 @@ class AlbumDetailScreen extends StatefulWidget {
     required this.albumId,
     this.summary,
     this.heroTag,
+    this.promptBlock = false,
   });
 
   final String albumId;
@@ -50,6 +51,11 @@ class AlbumDetailScreen extends StatefulWidget {
 
   /// 封面共享元素标签，与来源卡片的 Hero 对应。
   final Object? heroTag;
+
+  /// JM 号直达时为 true：详情命中屏蔽规则时先弹窗询问「是否仍要查看」。
+  ///
+  /// 收藏 / 历史 / 相关推荐等入口是用户主动保存或点开的内容，保持直接展示。
+  final bool promptBlock;
 
   @override
   State<AlbumDetailScreen> createState() => _AlbumDetailScreenState();
@@ -64,6 +70,18 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
   bool _favorited = false;
   bool _tracked = false;
   bool _actionBusy = false;
+
+  /// 命中屏蔽规则时，用户是否已确认「仍然查看」。没有 promptBlock 的入口视为已确认。
+  bool _blockApproved = true;
+
+  /// 屏蔽确认弹窗是否已经排过队（避免 build 每帧重复弹）。
+  bool _blockPromptScheduled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _blockApproved = !widget.promptBlock;
+  }
 
   @override
   void didChangeDependencies() {
@@ -103,16 +121,26 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
 
     // 有账号 → 云端收藏（服务端）；没账号 → 本地收藏。
     if (app.loggedIn) {
-      if (_favorited) return;
+      final wasFavorited = _favorited;
       setState(() => _actionBusy = true);
       try {
-        await app.client.addFavorite(album.id);
+        if (wasFavorited) {
+          await app.client.removeFavorite(album.id);
+          // 登录前/未登录时可能也存过本地收藏，一并清掉，避免登出后又冒出来。
+          app.removeLocalFavorite(album.id);
+        } else {
+          await app.client.addFavorite(album.id);
+        }
         if (!mounted) return;
+        final next = !wasFavorited;
         setState(() {
-          _favorited = true;
+          _favorited = next;
           _actionBusy = false;
         });
-        banners?.show(context.l10n.favoriteAdded, level: BannerLevel.success);
+        banners?.show(
+          next ? context.l10n.favoriteAdded : context.l10n.favoriteRemoved,
+          level: BannerLevel.success,
+        );
       } catch (e) {
         if (!mounted) return;
         setState(() => _actionBusy = false);
@@ -188,10 +216,10 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
             ReaderScreen(albumId: album.id, title: album.name),
         transitionsBuilder: (context, animation, _, child) =>
             _RadialRevealFromButton(
-          animation: animation,
-          from: rect,
-          child: child,
-        ),
+              animation: animation,
+              from: rect,
+              child: child,
+            ),
       ),
     );
   }
@@ -225,22 +253,57 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
           );
         }
         final album = snapshot.data!;
-        // 详情命中屏蔽标签/作者/标题时不加载不展示。
-        if (context.read<AppState>().isDetailBlocked(
-              tags: album.tags,
-              authors: album.authors,
-              title: album.name,
-            )) {
-          return _statusFrame(
-            JmEmpty(
-              message: context.l10n.blockContentHidden,
-              hint: context.l10n.blockContentHiddenBody,
-            ),
+        // 命中屏蔽规则时不再显示「作品已屏蔽」的空白页：JM 号直达会先弹窗询问
+        // 是否仍要查看，确认后与其它入口（收藏 / 历史 / 相关推荐）一样直接展示。
+        if (widget.promptBlock && !_blockApproved) {
+          final matched = context.read<AppState>().matchedBlockTermForDetail(
+            tags: album.tags,
+            authors: album.authors,
+            title: album.name,
           );
+          if (matched != null) {
+            if (!_blockPromptScheduled) {
+              _blockPromptScheduled = true;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) _askBlocked(album, matched);
+              });
+            }
+            // 问题还没答完：先显示加载态，避免作品内容在弹窗背后提前渲染。
+            return _statusFrame(JmLoading(label: context.l10n.loadAlbum));
+          }
         }
         return _body(album, imgHost);
       },
     );
+  }
+
+  /// 命中屏蔽规则时询问是否仍要查看；用户选择不看就退回来源页。
+  Future<void> _askBlocked(AlbumDetail album, String matched) async {
+    final strings = context.l10n;
+    final view = await showFloatingDialog<bool>(
+      context: context,
+      child: AlertDialog(
+        title: strings.blockDirectAskTitle,
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(strings.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(strings.blockDirectContinue),
+          ),
+        ],
+        child: Text(strings.blockDirectAskBody(album.name, matched)),
+      ),
+    );
+    if (!mounted) return;
+    if (view == true) {
+      setState(() => _blockApproved = true);
+      return;
+    }
+    // 用户选择不看：退回来源页（JM 号直达时就是搜索页）。
+    Navigator.of(context).maybePop();
   }
 
   /// 加载 / 出错时的页面骨架：一条常规 bar（带返回）+ 三态视图。
@@ -344,7 +407,7 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
               ? context.l10n.detailFavorited
               : context.l10n.detailFavorite,
           tooltip: _favorited
-              ? context.l10n.detailFavorited
+              ? context.l10n.favoriteRemove
               : context.l10n.detailFavorite,
           onPressed: () => _favorite(album),
         ),
@@ -405,12 +468,18 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
               ),
             ),
           if (album.works.isNotEmpty)
-            SliverToBoxAdapter(child: _tags(context.l10n.sectionWorks, album.works)),
+            SliverToBoxAdapter(
+              child: _tags(context.l10n.sectionWorks, album.works),
+            ),
           if (album.actors.isNotEmpty)
-            SliverToBoxAdapter(child: _tags(context.l10n.sectionActors, album.actors)),
+            SliverToBoxAdapter(
+              child: _tags(context.l10n.sectionActors, album.actors),
+            ),
           // ③ 系列。
           if (album.series.isNotEmpty) ...<Widget>[
-            SliverToBoxAdapter(child: SectionHeader(title: context.l10n.sectionSeries)),
+            SliverToBoxAdapter(
+              child: SectionHeader(title: context.l10n.sectionSeries),
+            ),
             SliverToBoxAdapter(child: _horizontal(album.series, imgHost)),
           ],
           // ④ 评论区：拉 forum 接口分页加载，剧透内容默认折叠。
@@ -422,7 +491,9 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
           ),
           // ⑤ 相关推荐放在评论区下面。
           if (album.related.isNotEmpty) ...<Widget>[
-            SliverToBoxAdapter(child: SectionHeader(title: context.l10n.sectionRelated)),
+            SliverToBoxAdapter(
+              child: SectionHeader(title: context.l10n.sectionRelated),
+            ),
             SliverPadding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               sliver: SliverGrid(
@@ -432,13 +503,10 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
                   crossAxisSpacing: 12,
                   childAspectRatio: 0.52,
                 ),
-                delegate: SliverChildBuilderDelegate(
-                  (context, index) {
-                    final item = album.related[index];
-                    return OpenableAlbumCard(album: item, imgHost: imgHost);
-                  },
-                  childCount: album.related.length,
-                ),
+                delegate: SliverChildBuilderDelegate((context, index) {
+                  final item = album.related[index];
+                  return OpenableAlbumCard(album: item, imgHost: imgHost);
+                }, childCount: album.related.length),
               ),
             ),
           ],
@@ -493,16 +561,16 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
                     SizedBox(width: 4),
                     Text(
                       context.l10n.albumIdLabel(album.id),
-                      style: AppTextStyle.subheadline.of(context).copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
+                      style: AppTextStyle.subheadline
+                          .of(context)
+                          .copyWith(color: scheme.onSurfaceVariant),
                     ),
                     SizedBox(width: 4),
                     Text(
                       context.l10n.copy,
-                      style: AppTextStyle.footnote.of(context).copyWith(
-                            color: scheme.primary,
-                          ),
+                      style: AppTextStyle.footnote
+                          .of(context)
+                          .copyWith(color: scheme.primary),
                     ),
                   ],
                 ),
@@ -522,9 +590,9 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
                     album.authors.join(' / '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: AppTextStyle.subheadline.of(context).copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
+                    style: AppTextStyle.subheadline
+                        .of(context)
+                        .copyWith(color: scheme.onSurfaceVariant),
                   ),
                 ),
               ],
@@ -587,10 +655,8 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
   void _copyId(String id) {
     if (id.isEmpty) return;
     unawaited(Clipboard.setData(ClipboardData(text: id)));
-    BannerHost.maybeOf(context)?.show(
-      context.l10n.albumIdCopied(id),
-      level: BannerLevel.success,
-    );
+    BannerHost.maybeOf(context)
+        ?.show(context.l10n.albumIdCopied(id), level: BannerLevel.success);
   }
 
   /// 打开章节下载面板。
@@ -632,10 +698,7 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
     if (trimmed.isEmpty) return;
     final app = context.read<AppState>();
     app.addSearchHistory(trimmed);
-    BaseNavigator.push<void>(
-      context,
-      SearchResultScreen(keyword: trimmed),
-    );
+    BaseNavigator.push<void>(context, SearchResultScreen(keyword: trimmed));
   }
 
   /// 标签 / 作品 / 角色：小标题 + 标签云（点标签即搜索，长按标签可屏蔽）。
@@ -647,9 +710,9 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
         children: <Widget>[
           Text(
             title,
-            style: AppTextStyle.footnote.of(context).copyWith(
-                  color: context.colorScheme.onSurfaceVariant,
-                ),
+            style: AppTextStyle.footnote
+                .of(context)
+                .copyWith(color: context.colorScheme.onSurfaceVariant),
           ),
           const SizedBox(height: 8),
           TagWrap(
@@ -674,7 +737,7 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
             onPressed: () => Navigator.of(context).pop(false),
             child: Text(strings.cancel),
           ),
-          FilledButton(
+          TextButton(
             onPressed: () => Navigator.of(context).pop(true),
             child: Text(strings.blockActionTag),
           ),
@@ -684,10 +747,8 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
     );
     if (confirmed != true || !mounted) return;
     context.read<AppState>().addBlockedTag(tag);
-    BannerHost.maybeOf(context)?.show(
-      strings.blockAddedName(tag),
-      level: BannerLevel.success,
-    );
+    BannerHost.maybeOf(context)
+        ?.show(strings.blockAddedName(tag), level: BannerLevel.success);
   }
 
   Widget _horizontal(List<AlbumSummary> albums, String imgHost) {
@@ -698,10 +759,8 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 16),
         gap: 12,
         itemCount: albums.length,
-        itemBuilder: (context, index) => OpenableAlbumTileCompact(
-          album: albums[index],
-          imgHost: imgHost,
-        ),
+        itemBuilder: (context, index) =>
+            OpenableAlbumTileCompact(album: albums[index], imgHost: imgHost),
       ),
     );
   }
@@ -727,9 +786,9 @@ class _Stat extends StatelessWidget {
         const SizedBox(width: 3),
         Text(
           label,
-          style: AppTextStyle.caption2.of(context).copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
+          style: AppTextStyle.caption2
+              .of(context)
+              .copyWith(color: scheme.onSurfaceVariant),
         ),
       ],
     );
@@ -776,14 +835,10 @@ class _WatchButton extends StatelessWidget {
                 shape: AppShape.full,
               ),
               child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 child: Text(
                   context.l10n.detailPages(pageCount),
-                  style: AppTextStyle.caption2.of(
-                    context,
-                    emphasized: true,
-                  ),
+                  style: AppTextStyle.caption2.of(context, emphasized: true),
                 ),
               ),
             ),

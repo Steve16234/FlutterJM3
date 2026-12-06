@@ -6,6 +6,7 @@ import '../core/gateway_client.dart';
 import '../state/app_state.dart';
 import '../ui/icons/icons.dart';
 import '../ui/page.dart';
+import '../ui/page_route.dart';
 import '../ui/states.dart';
 import 'root_shell.dart';
 import '../l10n/l10n.dart';
@@ -56,7 +57,7 @@ class _StartScreenState extends State<StartScreen> {
       return;
     }
     Navigator.of(context).pushReplacement(
-      CardPageRoute<void>(builder: (_) => const RootShell()),
+      JmPageRoute<void>(builder: (_) => const RootShell()),
     );
   }
 

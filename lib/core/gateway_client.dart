@@ -11,6 +11,7 @@ import '../l10n/jm_strings.dart';
 import '../data/account_models.dart';
 import '../data/models.dart';
 import 'crypto_utils.dart';
+import 'http_client.dart';
 
 class GatewayException implements Exception {
   const GatewayException(this.message);
@@ -93,7 +94,7 @@ class AuthSession {
 ///   的 hex 字符串本身；两个候选 secret 依次尝试；
 /// * `ad_content_all` / `advertise_all` 例外：密钥为 `md5(secret)`，与时间无关。
 class GatewayClient {
-  GatewayClient({http.Client? client}) : _client = client ?? http.Client();
+  GatewayClient({http.Client? client}) : _client = client ?? JmHttpClient.create();
 
   static const String appVersion = '2.0.19';
   static const String _signSalt = '185Hcomic3PAPP7R';
@@ -209,8 +210,9 @@ class GatewayClient {
       if (res.statusCode != 200) {
         throw GatewayException('HTTP ${res.statusCode}');
       }
-      final dynamic json =
-          jsonDecode(utf8.decode(res.bodyBytes, allowMalformed: true));
+      final dynamic json = jsonDecode(
+        utf8.decode(res.bodyBytes, allowMalformed: true),
+      );
       if (json is! Map) throw GatewayException(JmStrings.current.errBadData);
       final code = json['code'];
       if (code is int && code != 200) {
@@ -270,7 +272,8 @@ class GatewayClient {
         final json = jsonDecode(plain);
         if (json is! Map) continue;
 
-        final servers = (json['Server'] as List?)
+        final servers =
+            (json['Server'] as List?)
                 ?.map((e) => e.toString())
                 .where((e) => e.isNotEmpty)
                 .toList() ??
@@ -287,9 +290,8 @@ class GatewayClient {
   Future<dynamic> get(String path, {Map<String, String>? query}) async {
     await ensureReady();
 
-    final uri = Uri.parse('$_baseUrl$path').replace(
-      queryParameters: query?.map((k, v) => MapEntry(k, v)),
-    );
+    final uri = Uri.parse('$_baseUrl$path')
+        .replace(queryParameters: query?.map((k, v) => MapEntry(k, v)));
 
     Object? lastError;
     for (var attempt = 0; attempt < 3; attempt++) {
@@ -323,7 +325,9 @@ class GatewayClient {
         await Future<void>.delayed(Duration(milliseconds: 400 * (attempt + 1)));
       }
     }
-    throw GatewayException(lastError?.toString() ?? JmStrings.current.errNetwork);
+    throw GatewayException(
+      lastError?.toString() ?? JmStrings.current.errNetwork,
+    );
   }
 
   dynamic _decodeBody(String body, int ts, String path) {
@@ -413,8 +417,9 @@ class GatewayClient {
       'password': password,
     });
 
-    final map =
-        data is Map ? data.cast<String, dynamic>() : <String, dynamic>{};
+    final map = data is Map
+        ? data.cast<String, dynamic>()
+        : <String, dynamic>{};
     final token = (map['jwttoken'] ?? '').toString();
     if (token.isEmpty) {
       throw GatewayException(JmStrings.current.errLoginFailed);
@@ -486,17 +491,18 @@ class GatewayClient {
         await Future<void>.delayed(Duration(milliseconds: 400 * (attempt + 1)));
       }
     }
-    throw GatewayException(lastError?.toString() ?? JmStrings.current.errNetwork);
+    throw GatewayException(
+      lastError?.toString() ?? JmStrings.current.errNetwork,
+    );
   }
 
   // ---------------------------------------------------------------- 业务接口
 
   Future<Map<String, dynamic>> getSetting() async {
-    final data = await get('setting', query: <String, String>{
-      'app_img_shunt': '1',
-      'express': '1',
-      't': '',
-    });
+    final data = await get(
+      'setting',
+      query: <String, String>{'app_img_shunt': '1', 'express': '1', 't': ''},
+    );
     return data is Map ? data.cast<String, dynamic>() : <String, dynamic>{};
   }
 
@@ -508,9 +514,12 @@ class GatewayClient {
       _asList(await get('latest', query: <String, String>{'page': '$page'}));
 
   /// 推荐板块「更多」。
-  Future<List<dynamic>> promoteList(String id, {int page = 1}) async =>
-      _asList(await get('promote_list',
-          query: <String, String>{'id': id, 'page': '$page'}));
+  Future<List<dynamic>> promoteList(String id, {int page = 1}) async => _asList(
+    await get(
+      'promote_list',
+      query: <String, String>{'id': id, 'page': '$page'},
+    ),
+  );
 
   /// 每周连载更新。[date] 0 = 完结，1-7 = 周一至周日。
   Future<Map<String, dynamic>> serialization({
@@ -518,11 +527,14 @@ class GatewayClient {
     int date = 0,
     int page = 1,
   }) async {
-    final data = await get('serialization', query: <String, String>{
-      'type': '$type',
-      'date': '$date',
-      'page': '$page',
-    });
+    final data = await get(
+      'serialization',
+      query: <String, String>{
+        'type': '$type',
+        'date': '$date',
+        'page': '$page',
+      },
+    );
     return data is Map ? data.cast<String, dynamic>() : <String, dynamic>{};
   }
 
@@ -541,19 +553,16 @@ class GatewayClient {
     String? order,
     String? category,
   }) async {
-    final data = await get('categories/filter', query: <String, String>{
-      'page': '$page',
-      'o': ?order,
-      'c': ?category,
-    });
+    final data = await get(
+      'categories/filter',
+      query: <String, String>{'page': '$page', 'o': ?order, 'c': ?category},
+    );
     return data is Map ? data.cast<String, dynamic>() : <String, dynamic>{};
   }
 
   /// 每週必看，返回期数列表。
   Future<List<dynamic>> week({String? type}) async {
-    final data = await get('week', query: <String, String>{
-      'type': ?type,
-    });
+    final data = await get('week', query: <String, String>{'type': ?type});
     if (data is Map && data['categories'] is List) {
       return data['categories'] as List<dynamic>;
     }
@@ -565,10 +574,10 @@ class GatewayClient {
     required String id,
     String? type,
   }) async {
-    final data = await get('week/filter', query: <String, String>{
-      'id': id,
-      'type': ?type,
-    });
+    final data = await get(
+      'week/filter',
+      query: <String, String>{'id': id, 'type': ?type},
+    );
     return data is Map ? data.cast<String, dynamic>() : <String, dynamic>{};
   }
 
@@ -578,11 +587,14 @@ class GatewayClient {
     int page = 1,
     String? order,
   }) async {
-    final data = await get('search', query: <String, String>{
-      'search_query': keyword,
-      'page': '$page',
-      'o': ?order,
-    });
+    final data = await get(
+      'search',
+      query: <String, String>{
+        'search_query': keyword,
+        'page': '$page',
+        'o': ?order,
+      },
+    );
     return data is Map ? data.cast<String, dynamic>() : <String, dynamic>{};
   }
 
@@ -640,14 +652,16 @@ class GatewayClient {
         tagsById[batch[i].id] = resolved[i];
       }
     }
-    return items.where((a) {
-      final tags = a.tags.isEmpty ? (tagsById[a.id] ?? a.tags) : a.tags;
-      return !rules.blocksAlbum(
-        tags: <String>[...tags, a.categoryTitle, a.categorySubTitle],
-        author: a.author,
-        title: a.name,
-      );
-    }).toList(growable: false);
+    return items
+        .where((a) {
+          final tags = a.tags.isEmpty ? (tagsById[a.id] ?? a.tags) : a.tags;
+          return !rules.blocksAlbum(
+            tags: <String>[...tags, a.categoryTitle, a.categorySubTitle],
+            author: a.author,
+            title: a.name,
+          );
+        })
+        .toList(growable: false);
   }
 
   /// 阅读页数据（含 `scramble_id`）。
@@ -659,14 +673,17 @@ class GatewayClient {
     Map<String, dynamic> last = <String, dynamic>{};
     for (var attempt = 0; attempt < 3; attempt++) {
       final data = await get('comic_read', query: <String, String>{'id': id});
-      final map = data is Map ? data.cast<String, dynamic>() : <String, dynamic>{};
+      final map = data is Map
+          ? data.cast<String, dynamic>()
+          : <String, dynamic>{};
       last = map;
       final images = map['images'];
       if (images is List && images.isNotEmpty) return map;
       if (attempt == 2) break;
       final hosts = await resolveHosts();
       if (hosts.length < 2) break;
-      final current = _baseUrl
+      final current =
+          _baseUrl
               ?.replaceFirst(RegExp(r'^https://'), '')
               .replaceFirst(RegExp(r'/$'), '') ??
           '';
@@ -716,7 +733,9 @@ class GatewayClient {
     final resumed = res.statusCode == 206;
     // 206 的 Content-Length 只是剩余长度，加上起点才是文件总长。
     final rawLength = res.contentLength ?? -1;
-    final total = rawLength < 0 ? -1 : (resumed ? rawLength + startByte : rawLength);
+    final total = rawLength < 0
+        ? -1
+        : (resumed ? rawLength + startByte : rawLength);
     final accumulated = <int>[];
     var received = 0;
     await for (final chunk in res.stream) {
@@ -742,11 +761,10 @@ class GatewayClient {
     int page = 1,
     String mode = 'manhua',
   }) async {
-    final data = await get('forum', query: <String, String>{
-      'mode': mode,
-      'aid': aid,
-      'page': '$page',
-    });
+    final data = await get(
+      'forum',
+      query: <String, String>{'mode': mode, 'aid': aid, 'page': '$page'},
+    );
     return data is Map ? data.cast<String, dynamic>() : <String, dynamic>{};
   }
 
@@ -784,11 +802,14 @@ class GatewayClient {
     String? keyword,
     String? type,
   }) async {
-    final data = await get('videos', query: <String, String>{
-      'page': '$page',
-      if (keyword != null && keyword.isNotEmpty) 'search_query': keyword,
-      'video_type': ?type,
-    });
+    final data = await get(
+      'videos',
+      query: <String, String>{
+        'page': '$page',
+        if (keyword != null && keyword.isNotEmpty) 'search_query': keyword,
+        'video_type': ?type,
+      },
+    );
     return data is Map ? data.cast<String, dynamic>() : <String, dynamic>{};
   }
 
@@ -810,8 +831,10 @@ class GatewayClient {
 
   /// 创作者（作者）列表。
   Future<Map<String, dynamic>> creatorAuthor({int page = 1}) async {
-    final data =
-        await get('creator_author', query: <String, String>{'page': '$page'});
+    final data = await get(
+      'creator_author',
+      query: <String, String>{'page': '$page'},
+    );
     return data is Map ? data.cast<String, dynamic>() : <String, dynamic>{};
   }
 
@@ -822,10 +845,13 @@ class GatewayClient {
   /// 实测列表必须走 **GET**：POST 会被当成“收藏某部作品”，缺 `aid` 直接 400
   /// （`漫畫ID錯誤`）。响应形如 `{list, folder_list, total, count}`。
   Future<AccountAlbumPage> favorites({int page = 1, String? folderId}) async {
-    final data = await get('favorite', query: <String, String>{
-      'page': '$page',
-      if (folderId != null && folderId.isNotEmpty) 'folder_id': folderId,
-    });
+    final data = await get(
+      'favorite',
+      query: <String, String>{
+        'page': '$page',
+        if (folderId != null && folderId.isNotEmpty) 'folder_id': folderId,
+      },
+    );
     return _accountPage(data, page);
   }
 
@@ -834,7 +860,10 @@ class GatewayClient {
   /// 实测不在 `favorite_folder`（那个端点 POST 是增删改，返回 `{status,msg}`），
   /// 而是跟着 `favorite` 列表一起下发的 `folder_list`。
   Future<List<FavoriteFolder>> favoriteFolders() async {
-    final data = await get('favorite', query: const <String, String>{'page': '1'});
+    final data = await get(
+      'favorite',
+      query: const <String, String>{'page': '1'},
+    );
     if (data is! Map) return const <FavoriteFolder>[];
     final folders = data['folder_list'];
     if (folders is! List) return const <FavoriteFolder>[];
@@ -845,17 +874,69 @@ class GatewayClient {
   }
 
   /// 收藏一部作品（`favorite` + `aid`）。
+  ///
+  /// 移动端 `/favorite` 是 **toggle** 接口：服务端返回 `type: add / remove`
+  /// （见 `jmcomic` 的 `JmApiClient.toggle_favorite_album`）。如果本地以为未收藏、
+  /// 服务端其实已收藏，第一次 POST 反而会取消收藏；这里按返回值再校正一次，
+  /// 保证最终确实是「已收藏」。
   Future<void> addFavorite(String aid, {String? folderId}) async {
-    await post('favorite', <String, String>{
+    final result = await _toggleFavoriteOnce(aid, folderId);
+    if (result != false) return;
+    // 服务端原本已收藏 → 第一次 POST 把它移除了，再 toggle 回来。
+    final restored = await _toggleFavoriteOnce(aid, folderId);
+    if (restored == false) {
+      throw GatewayException(JmStrings.current.favoriteToggleFailed);
+    }
+  }
+
+  /// 取消收藏一部作品（`favorite` + `aid`）。
+  ///
+  /// 与 [addFavorite] 同样的 toggle 语义：如果第一次 POST 反而把作品加进了收藏
+  /// （本地以为已收藏、服务端其实没有），会再 toggle 一次撤销，确保最终未收藏。
+  Future<void> removeFavorite(String aid) async {
+    final result = await _toggleFavoriteOnce(aid, null);
+    if (result != true) return;
+    // 服务端原本未收藏 → 第一次 POST 反而加上了，再 toggle 一次撤销。
+    final removed = await _toggleFavoriteOnce(aid, null);
+    if (removed == true) {
+      throw GatewayException(JmStrings.current.favoriteToggleFailed);
+    }
+  }
+
+  /// POST 一次 `/favorite`（toggle）。
+  ///
+  /// 返回 true = 已收藏，false = 未收藏，null = 响应没带 `type`（老网关 / 测试
+  /// 桩），此时按请求成功处理，调用方不做校正。
+  Future<bool?> _toggleFavoriteOnce(String aid, String? folderId) async {
+    final data = await post('favorite', <String, String>{
       'aid': aid,
       if (folderId != null && folderId.isNotEmpty) 'folder_id': folderId,
     });
+    if (data is! Map) return null;
+    final map = data.cast<String, dynamic>();
+    final status = (map['status'] ?? '').toString();
+    if (status.isNotEmpty && status != 'ok') {
+      final msg = (map['msg'] ?? '').toString();
+      throw GatewayException(
+        msg.isEmpty ? JmStrings.current.favoriteToggleFailed : msg,
+      );
+    }
+    switch ((map['type'] ?? '').toString()) {
+      case 'add':
+        return true;
+      case 'remove':
+        return false;
+      default:
+        return null;
+    }
   }
 
   /// 浏览历史（`watch_list`，GET 分页）。
   Future<AccountAlbumPage> watchList({int page = 1}) async {
-    final data =
-        await get('watch_list', query: <String, String>{'page': '$page'});
+    final data = await get(
+      'watch_list',
+      query: <String, String>{'page': '$page'},
+    );
     return _accountPage(data, page);
   }
 
@@ -869,8 +950,10 @@ class GatewayClient {
   /// 实测 GET / POST 都只回 `{totalCnt}`（没关注时无 list 字段），
   /// 所以这里保持 GET 并做宽容解析，有 list 就展示。
   Future<AccountAlbumPage> trackingList({int page = 1}) async {
-    final data =
-        await get('album_tracking', query: <String, String>{'page': '$page'});
+    final data = await get(
+      'album_tracking',
+      query: <String, String>{'page': '$page'},
+    );
     return _accountPage(data, page);
   }
 
@@ -883,8 +966,10 @@ class GatewayClient {
   ///
   /// 实测同样必须 GET：POST 无论带什么参数都回“缺少参数”。
   Future<List<AccountNotification>> notifications({int page = 1}) async {
-    final data =
-        await get('notifications', query: <String, String>{'page': '$page'});
+    final data = await get(
+      'notifications',
+      query: <String, String>{'page': '$page'},
+    );
     return _asList(data)
         .whereType<Map>()
         .map((e) => AccountNotification.fromJson(e.cast<String, dynamic>()))
@@ -904,9 +989,7 @@ class GatewayClient {
       var sum = 0;
       for (final key in const <String>['site_notice', 'comic_follow']) {
         final value = data[key];
-        sum += value is int
-            ? value
-            : int.tryParse('${value ?? ''}') ?? 0;
+        sum += value is int ? value : int.tryParse('${value ?? ''}') ?? 0;
       }
       if (sum > 0) return sum;
       for (final key in const <String>['count', 'total', 'unread']) {

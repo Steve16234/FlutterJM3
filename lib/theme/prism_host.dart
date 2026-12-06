@@ -192,9 +192,17 @@ const Map<String, String> _ja = <String, String>{
 /// （`packages/prism_ui/lib/view_scope.dart:25` 缺了会 assert 崩）。
 /// 这一层补上它，作为 `PrismApp.home` 的包装。
 class JmViewScope extends StatelessWidget {
-  const JmViewScope({super.key, required this.child});
+  const JmViewScope({
+    super.key,
+    required this.child,
+    this.windowControls = Size.zero,
+  });
 
   final Widget child;
+
+  /// 自绘标题栏占据的顶部区域（Windows 无边框窗口）。prism 的 sheet /
+  /// sidebar 会读它给窗口按钮留出安全区；Android / 系统标题栏平台为 0。
+  final Size windowControls;
 
   /// 宽度超过这个逻辑像素就切到桌面布局（和迁移期 PrismHost 的断点一致）。
   static const double desktopBreakpoint = 720;
@@ -209,7 +217,9 @@ class JmViewScope extends StatelessWidget {
         return ViewScope(
           size: size,
           isMobile: size.width < desktopBreakpoint,
-          windowControls: Size.zero,
+          // 高度给的 0：标题栏用 Column 占位、不覆盖内容，所以 sheet 不需要
+          // 额外让位；宽度留给系统窗口按钮区（约 3×46dp），供大页面避让。
+          windowControls: windowControls,
           child: child,
         );
       },

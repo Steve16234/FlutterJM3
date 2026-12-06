@@ -46,14 +46,13 @@ class ContentBlockRules extends ChangeNotifier {
     required Iterable<String> tags,
     required String author,
     String title = '',
-  }) =>
-      isAlbumBlocked(
-        blockedTags: _tags,
-        blockedAuthors: _authors,
-        tags: tags,
-        author: author,
-        title: title,
-      );
+  }) => isAlbumBlocked(
+    blockedTags: _tags,
+    blockedAuthors: _authors,
+    tags: tags,
+    author: author,
+    title: title,
+  );
 }
 
 bool _listEquals(List<String> a, List<String> b) {
@@ -78,10 +77,7 @@ List<String> _splitAuthors(String author) => author
 ///
 /// 标签和标题都用这个宽松匹配：屏蔽「NTR」要能挡住「NTR妻子」「被NTR的我」
 /// 以及值为「NTR作品」的标签，而不是只有整段完全相等才挡。
-bool _containsHit(
-  Iterable<String> values,
-  Iterable<String> blockedNormalized,
-) {
+bool _containsHit(Iterable<String> values, Iterable<String> blockedNormalized) {
   if (blockedNormalized.isEmpty) return false;
   for (final value in values) {
     final normalized = normalizeBlockTerm(value);
@@ -94,10 +90,7 @@ bool _containsHit(
 }
 
 /// 精确命中：整段相等（作者用，避免「作者A」误伤「作者AB」）。
-bool _hits(
-  Iterable<String> values,
-  Iterable<String> blockedNormalized,
-) {
+bool _hits(Iterable<String> values, Iterable<String> blockedNormalized) {
   if (blockedNormalized.isEmpty) return false;
   for (final value in values) {
     final normalized = normalizeBlockTerm(value);
@@ -122,10 +115,14 @@ bool isAlbumBlocked({
   Iterable<String> authors = const <String>[],
   String title = '',
 }) {
-  final normalizedTags =
-      blockedTags.map(normalizeBlockTerm).where((e) => e.isNotEmpty).toSet();
-  final normalizedAuthors =
-      blockedAuthors.map(normalizeBlockTerm).where((e) => e.isNotEmpty).toSet();
+  final normalizedTags = blockedTags
+      .map(normalizeBlockTerm)
+      .where((e) => e.isNotEmpty)
+      .toSet();
+  final normalizedAuthors = blockedAuthors
+      .map(normalizeBlockTerm)
+      .where((e) => e.isNotEmpty)
+      .toSet();
 
   if (_containsHit(tags, normalizedTags)) return true;
 
@@ -137,6 +134,9 @@ bool isAlbumBlocked({
 
 /// 返回作品命中的第一个屏蔽词（原样，未归一化），未命中返回 null。
 /// 用于 JM 号直达时的「命中屏蔽词，仍要查看吗」提示。
+///
+/// 匹配规则与 [isAlbumBlocked] 完全一致：标签 / 标题按子串、作者按整段相等，
+/// 免得「出现提示」和「列表里被过滤」两套判定对不上。
 String? findMatchedBlockTerm({
   required Iterable<String> blockedTags,
   required Iterable<String> blockedAuthors,
@@ -145,18 +145,25 @@ String? findMatchedBlockTerm({
   Iterable<String> authors = const <String>[],
   String title = '',
 }) {
-  final allValues = <String>[
-    ...tags,
-    ..._splitAuthors(author),
-    ...authors,
-    title,
-  ].where((e) => e.trim().isNotEmpty).toList();
-  for (final term in [...blockedTags, ...blockedAuthors]) {
+  final tagValues = tags
+      .where((e) => e.trim().isNotEmpty)
+      .toList(growable: false);
+  final normalizedTitle = normalizeBlockTerm(title);
+
+  for (final term in blockedTags) {
     final normalized = normalizeBlockTerm(term);
     if (normalized.isEmpty) continue;
-    for (final value in allValues) {
-      if (normalizeBlockTerm(value).contains(normalized)) return term;
+    if (_containsHit(tagValues, <String>{normalized})) return term;
+    if (normalizedTitle.isNotEmpty && normalizedTitle.contains(normalized)) {
+      return term;
     }
+  }
+
+  final allAuthors = <String>[..._splitAuthors(author), ...authors];
+  for (final term in blockedAuthors) {
+    final normalized = normalizeBlockTerm(term);
+    if (normalized.isEmpty) continue;
+    if (_hits(allAuthors, <String>{normalized})) return term;
   }
   return null;
 }

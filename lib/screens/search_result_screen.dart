@@ -232,6 +232,7 @@ class _SearchResultScreenState extends State<SearchResultScreen> {
                 return OpenableAlbumCard(
                   album: visible[index],
                   imgHost: imgHost,
+                  index: index,
                 );
               },
               childCount: visible.length + (_hasMore || _loading ? 1 : 0),

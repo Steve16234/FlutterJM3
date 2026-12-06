@@ -1,15 +1,16 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:archive/archive_io.dart';
-import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import '../l10n/jm_strings.dart';
 
 import 'gateway_client.dart';
 import 'image_unscramble.dart';
+import 'platform_storage.dart';
 
 /// 章节下载任务状态。
 enum DownloadStatus { queued, downloading, done, failed, canceled }
@@ -93,10 +94,11 @@ class DownloadItem {
   }
 }
 
-/// 漫画离线下载服务（仅 Android）。
+/// 漫画离线下载服务。
 ///
-/// 存储位置：Android 相册目录 `Pictures/JMComic/<漫画ID>/<章节ID>/`，通过 MethodChannel
-/// 由原生（MediaStore）写入；相册可见性由 `.nomedia` / 点目录控制（设置页开关）。
+/// 存储位置交给 [PlatformStorage] 决定：Android 是相册可见的外部私有目录
+/// `JMComic/<漫画ID>/<章节ID>/`（由原生 MediaStore 写入，可见性由设置页开关
+/// 控制）；桌面端是 `<文档>/JMComic/...`，直接由 Dart 落盘。
 /// 下载策略：先试服务端打包 `album_download_2/<章节ID>`，失败/未登录再降级
 /// `comic_read` 逐页下载 + 乱序还原 + 编码为 PNG 保存。
 class DownloadService {
@@ -105,7 +107,6 @@ class DownloadService {
 
   static final DownloadService instance = DownloadService();
 
-  static const MethodChannel _channel = MethodChannel('flutterjm/storage');
   final GatewayClient _client;
 
   final List<DownloadItem> _items = <DownloadItem>[];
@@ -163,11 +164,7 @@ class DownloadService {
   Future<void> setShowInGallery(bool value) async {
     _showInGallery = value;
     await _settingsFileWrite(value);
-    try {
-      await _channel.invokeMethod<void>('setGalleryVisible', <String, dynamic>{
-        'visible': value,
-      });
-    } catch (_) {}
+    await PlatformStorage.setGalleryVisible(value);
   }
 
   Future<bool> _settingsFileRead() async {
@@ -511,75 +508,49 @@ class DownloadService {
     return 'jpg';
   }
 
+  /// 相对路径：`JMComic/<作品名>_<作品ID>/<章节名>_<章节ID>/<页文件名>`。
+  ///
+  /// 每一段都按 Windows 的文件名规则清洗（非法字符、结尾的点与空格、保留名），
+  /// 并把过长的段截断——桌面端的路径上限比 Android 严格，作品名动辄几十个字。
   String _safeRel(DownloadItem item, String leaf) {
-    String clean(String s) => s.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
-    final base = '${clean(item.albumTitle)}_${item.albumId}/${clean(item.chapterTitle)}_${item.chapterId}';
+    final base =
+        '${_safeSegment(item.albumTitle)}_${item.albumId}/${_safeSegment(item.chapterTitle)}_${item.chapterId}';
     if (leaf.isEmpty) return 'JMComic/$base';
     if (leaf.toLowerCase().endsWith('.zip') && !leaf.contains('/')) {
-      return 'JMComic/$base/$leaf';
+      return 'JMComic/$base/${_safeLeaf(leaf)}';
     }
     final name = leaf.contains('/') ? leaf.split('/').last : leaf;
-    return 'JMComic/$base/$name';
+    return 'JMComic/$base/${_safeLeaf(name)}';
   }
 
-  /// 把页面字节写到 storageRoot（相册可见性由调用方控制）。
+  /// 把页面字节写到存储根（相册可见性由 [PlatformStorage] 按平台处理）。
   Future<void> _saveBytes(String relative, Uint8List bytes, DownloadItem item) async {
-    await _channel.invokeMethod<String>('savePage', <String, dynamic>{
-      'bytes': bytes,
-      'relative': _channelRel(relative),
-      'showInGallery': await showInGallery,
-    });
+    await PlatformStorage.savePage(
+      bytes,
+      _channelRel(relative),
+      showInGallery: await showInGallery,
+    );
   }
 
-  /// 相对路径去掉 JMComic 前缀，供 MethodChannel 使用。
+  /// 相对路径去掉 JMComic 前缀，供存储层使用。
   static String _channelRel(String relative) =>
       relative.replaceFirst(RegExp(r'^JMComic/'), '');
 
   /// 查已落盘文件字节数（断点续传用）。
-  static Future<int> _fileSize(String relative) async {
-    try {
-      return await _channel.invokeMethod<int>('fileSize', <String, dynamic>{
-            'relative': _channelRel(relative),
-          }) ??
-          0;
-    } catch (_) {
-      return 0;
-    }
-  }
+  static Future<int> _fileSize(String relative) =>
+      PlatformStorage.fileSize(_channelRel(relative));
 
-  static Future<void> _deleteFile(String relative) async {
-    try {
-      await _channel.invokeMethod<void>('deleteFile', <String, dynamic>{
-        'relative': _channelRel(relative),
-      });
-    } catch (_) {}
-  }
+  static Future<void> _deleteFile(String relative) =>
+      PlatformStorage.deleteFile(_channelRel(relative));
 
-  static Future<bool> _moveFile(String from, String to) async {
-    try {
-      return await _channel.invokeMethod<bool>('moveFile', <String, dynamic>{
-            'from': _channelRel(from),
-            'to': _channelRel(to),
-          }) ??
-          false;
-    } catch (_) {
-      return false;
-    }
-  }
+  static Future<bool> _moveFile(String from, String to) =>
+      PlatformStorage.moveFile(_channelRel(from), _channelRel(to));
 
   /// 列出某章节已下载的页文件名（相对 storageRoot 的目录）。
   Future<List<String>> listPages(DownloadItem item) async {
     final rel = _relativeOf(item);
     if (rel == null) return const <String>[];
-    try {
-      final list = await _channel.invokeMethod<List<dynamic>>(
-        'listPages',
-        <String, dynamic>{'relative': rel},
-      );
-      return list?.map((e) => e.toString()).toList() ?? const <String>[];
-    } catch (_) {
-      return const <String>[];
-    }
+    return PlatformStorage.listPages(rel);
   }
 
   /// storageRoot 下的相对路径（去掉 JMComic 前缀）。
@@ -597,14 +568,9 @@ class DownloadService {
 
   String? _relativeOf(DownloadItem item) => relativePathOf(item);
 
-  /// 原生下载根目录：`getExternalFilesDir/JMComic`。离线阅读器按此拼接绝对路径。
-  static Future<String?> storageRootPath() async {
-    try {
-      return await _channel.invokeMethod<String>('rootPath');
-    } catch (_) {
-      return null;
-    }
-  }
+  /// 下载根目录（Android: `getExternalFilesDir/JMComic`；桌面: `<文档>/JMComic`）。
+  /// 离线阅读器按此拼接绝对路径。
+  static Future<String?> storageRootPath() => PlatformStorage.rootPath();
 
   /// 把 zip 包解到同章节目录，供离线阅读器直接逐页读取。
   /// 页面已经存在时跳过，重复打开不会反复解压。
@@ -627,8 +593,10 @@ class DownloadService {
       final archive = ZipDecoder().decodeBytes(await zipFile.readAsBytes());
       for (final file in archive.files) {
         if (!file.isFile) continue;
-        final name = file.name.split(RegExp(r'[\\/]')).last;
-        if (name.isEmpty || name.startsWith('.')) continue;
+        final raw = file.name.split(RegExp(r'[\\/]')).last;
+        if (raw.isEmpty || raw.startsWith('.')) continue;
+        // 包内条目名同样按 Windows 规则清洗，否则 `a:b.png` 这类名字解压会失败。
+        final name = _safeLeaf(raw);
         final target = File('${outDir.path}${Platform.pathSeparator}$name');
         if (await target.exists()) continue;
         await target.writeAsBytes(file.content as List<int>);
@@ -639,25 +607,15 @@ class DownloadService {
     }
   }
 
-  /// 把页打包成 zip 并拉起系统分享。names 为空表示全部页。
+  /// 把页打包成 zip 并拉起分享（桌面端是在资源管理器里定位这个 zip）。
+  /// names 为空表示全部页。
   Future<bool> shareZip(DownloadItem item, {List<String>? names}) async {
     final rel = _relativeOf(item);
     if (rel == null) return false;
-    final zipName = '${_clean(item.chapterTitle)}_${item.chapterId}.zip';
-    try {
-      final path = await _channel.invokeMethod<String>(
-        'makeZip',
-        <String, dynamic>{
-          'relativeDir': rel,
-          'names': names,
-          'zipName': zipName,
-        },
-      );
-      if (path == null) return false;
-      return await _share(<String>[path], 'application/zip', zipName);
-    } catch (_) {
-      return false;
-    }
+    final zipName = '${_safeSegment(item.chapterTitle)}_${item.chapterId}.zip';
+    final path = await PlatformStorage.makeZip(rel, names, zipName);
+    if (path == null) return false;
+    return _share(<String>[path], 'application/zip', zipName);
   }
 
   /// 直接分享选中的页（多图）。
@@ -670,27 +628,46 @@ class DownloadService {
     return _share(paths, 'image/*', item.chapterTitle);
   }
 
-  Future<bool> _share(List<String> paths, String mime, String title) async {
-    try {
-      final ok = await _channel.invokeMethod<bool>(
-        'shareFiles',
-        <String, dynamic>{'paths': paths, 'mime': mime, 'title': title},
-      );
-      return ok ?? false;
-    } catch (_) {
-      return false;
+  Future<bool> _share(List<String> paths, String mime, String title) =>
+      PlatformStorage.shareFiles(paths, mime: mime, title: title);
+
+  Future<String?> _storageRoot() => PlatformStorage.rootPath();
+
+  /// 单个路径段（目录名）的清洗：非法字符、Windows 保留名、结尾的点与空格，
+  /// 并截断到 64 个字符，给同一层级的 `_<ID>` 后缀和盘符留出余量。
+  static String _safeSegment(String value) {
+    var s = value.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_').trim();
+    while (s.endsWith('.') || s.endsWith(' ')) {
+      s = s.substring(0, s.length - 1);
+      if (s.isEmpty) break;
     }
+    if (s.isEmpty) return 'untitled';
+    if (_reservedNames.contains(s.split('.').first.toUpperCase())) {
+      s = '_$s';
+    }
+    if (s.length > 64) s = s.substring(0, 64);
+    return s;
   }
 
-  Future<String?> _storageRoot() async {
-    try {
-      return await _channel.invokeMethod<String>('rootPath');
-    } catch (_) {
-      return null;
+  /// 页文件名（已带扩展名，只需清洗非法字符并限制长度）。
+  static String _safeLeaf(String name) {
+    var s = name.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_').trim();
+    if (s.isEmpty) return 'page';
+    final dot = s.lastIndexOf('.');
+    if (dot > 0 && s.length - dot <= 6) {
+      final ext = s.substring(dot);
+      final stem = _safeSegment(s.substring(0, dot));
+      return '$stem$ext';
     }
+    return _safeSegment(s);
   }
 
-  static String _clean(String s) => s.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+  /// Windows 不允许作为文件 / 目录名的保留名。
+  static const Set<String> _reservedNames = <String>{
+    'CON', 'PRN', 'AUX', 'NUL', //
+    'COM1', 'COM2', 'COM3', 'COM4', 'COM5', 'COM6', 'COM7', 'COM8', 'COM9',
+    'LPT1', 'LPT2', 'LPT3', 'LPT4', 'LPT5', 'LPT6', 'LPT7', 'LPT8', 'LPT9',
+  };
 }
 
 /// 512ms 滑动窗口速度计：按两次采样的字节差 / 时间差算瞬时速度。

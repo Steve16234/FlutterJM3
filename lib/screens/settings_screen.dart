@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart';
 import 'package:provider/provider.dart';
@@ -5,14 +6,18 @@ import 'package:provider/provider.dart';
 import '../core/download_service.dart';
 import '../core/language.dart';
 import '../core/page_cache.dart';
+import '../core/platform_caps.dart';
+import '../core/platform_storage.dart';
 import '../core/theme_mode.dart';
 import '../core/update_platform.dart';
 import '../core/update_service.dart';
+import '../core/window_platform.dart';
 import '../l10n/l10n.dart';
 import '../l10n/jm_strings.dart';
 import '../state/app_state.dart';
 import '../ui/icons/icons.dart';
 import '../ui/page.dart';
+import '../ui/page_route.dart';
 import '../ui/rows.dart';
 import '../ui/section.dart';
 import 'block_rules_screen.dart';
@@ -51,6 +56,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
   CacheUsage? _usage;
   bool _busy = false;
   bool _showInGallery = false;
+
+  /// 下载根目录（桌面端可点行打开；Android 只作为展示）。
+  String? _downloadDir;
+
+  /// 当前下载目录是不是用户自定义的（决定要不要显示"自定义"标记与"恢复默认"）。
+  bool _customDir = false;
 
   /// 正在检查更新（避免重复点击）。
   bool _checkingUpdate = false;
@@ -100,9 +111,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
               onPressed: () => Navigator.of(context).pop(false),
               child: Text(context.l10n.updateLater),
             ),
-            FilledButton(
+            // prism 的 AlertDialog 要求 actions 用 TextButton：它会给最后一个
+            // 动作自动套 primary 填充。用 FilledButton 会绕过这层样式，
+            // 内边距/高度和旁边的灰按钮对不上。
+            TextButton(
               onPressed: () => Navigator.of(context).pop(true),
-              child: Text(context.l10n.updateDownload),
+              // 桌面端没有安装器：按钮直接把发布页交给浏览器。
+              child: Text(
+                UpdatePlatform.supportsInstall
+                    ? context.l10n.updateDownload
+                    : context.l10n.updateOpenRelease,
+              ),
             ),
           ],
           child: Text(
@@ -113,6 +132,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       );
       if (accepted != true || !mounted) return;
+      if (!UpdatePlatform.supportsInstall) {
+        await const UpdatePlatform().openUrl(info.releaseUrl);
+        return;
+      }
       await _downloadAndInstall(info);
     } catch (e) {
       if (!mounted) return;
@@ -132,6 +155,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// 完成后必须用 Release API 给的 [UpdateInfo.apkSize] 校验字节数，不完整
   /// 就删掉这份残包、换下一个地址重试。安装成功后删除已下载的 APK。
   Future<void> _downloadAndInstall(UpdateInfo info) async {
+    if (!UpdatePlatform.supportsInstall) return;
     final banners = BannerHost.maybeOf(context);
     const platform = UpdatePlatform();
     var lastError = '下载未完成';
@@ -212,6 +236,81 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _refreshUsage();
     _loadDownloadSettings();
     _loadVersion();
+    _loadDownloadDir();
+  }
+
+  Future<void> _loadDownloadDir() async {
+    final path = await DownloadService.storageRootPath();
+    final custom = await PlatformStorage.customRootPath();
+    if (!mounted) return;
+    // null = 连兜底目录都建不出来（文档/应用目录/exe 目录/临时目录全不可写），
+    // 行上显示「点此重试」，不再一直停在"统计中…"。
+    setState(() {
+      _downloadDir = path;
+      _customDir = custom != null;
+    });
+  }
+
+  /// 更改下载目录：先问「选文件夹 / 恢复默认」，再落到 [PlatformStorage]。
+  Future<void> _changeDownloadDir() async {
+    final strings = context.l10n;
+    final banners = BannerHost.maybeOf(context);
+    final choice = await showFloatingDialog<String>(
+      context: context,
+      child: AlertDialog(
+        title: strings.settingsDownloadDir,
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(strings.cancel),
+          ),
+          if (_customDir)
+            TextButton(
+              onPressed: () => Navigator.of(context).pop('default'),
+              child: Text(strings.useDefaultDir),
+            ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop('pick'),
+            child: Text(strings.pickFolder),
+          ),
+        ],
+        child: Text(_downloadDir ?? strings.settingsDownloadDirFailed),
+      ),
+    );
+    if (choice == null || !mounted) return;
+
+    String? target;
+    if (choice == 'pick') {
+      // 原生文件夹选择框；用户取消时什么都不做。
+      target = await WindowPlatform.pickFolder();
+      if (target == null || target.trim().isEmpty) return;
+    }
+    // choice == 'default' → target 保持 null = 恢复默认位置。
+
+    final ok = await PlatformStorage.setCustomRoot(target);
+    if (!mounted) return;
+    if (!ok) {
+      banners?.show(strings.downloadDirChangeFailed, level: BannerLevel.error);
+      return;
+    }
+    await _loadDownloadDir();
+    if (!mounted) return;
+    banners?.show(strings.downloadDirChanged, level: BannerLevel.success);
+  }
+
+  /// 桌面端：在资源管理器里打开下载目录。
+  ///
+  /// 打不开时（典型情况：以管理员身份运行，Windows 的 UIPI 拦住提权进程驱动
+  /// 非提权的资源管理器）把路径复制到剪贴板，用户可以直接粘到地址栏。
+  Future<void> _openDownloadDir() async {
+    final path = _downloadDir;
+    if (path == null) return;
+    final banners = BannerHost.maybeOf(context);
+    final ok = await PlatformStorage.openDirectory(path);
+    if (ok || !mounted) return;
+    await Clipboard.setData(ClipboardData(text: path));
+    if (!mounted) return;
+    banners?.show(context.l10n.downloadDirCopied, level: BannerLevel.error);
   }
 
   Future<void> _loadDownloadSettings() async {
@@ -253,7 +352,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onPressed: () => Navigator.of(context).pop(false),
             child: Text(strings.cancel),
           ),
-          FilledButton(
+          TextButton(
             onPressed: () => Navigator.of(context).pop(true),
             child: Text(strings.clear),
           ),
@@ -420,7 +519,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 title: strings.settingsBlock,
                 subtitle: strings.settingsBlockSubtitle,
                 onPressed: () => Navigator.of(context).push(
-                  CardPageRoute<void>(
+                  JmPageRoute<void>(
                     builder: (_) => const BlockRulesScreen(),
                   ),
                 ),
@@ -461,15 +560,47 @@ class _SettingsScreenState extends State<SettingsScreen> {
           SectionHeader(title: strings.settingsDownload),
           SectionCard(
             children: <Widget>[
-              SettingRow(
-                glyph: AppGlyphs.photos,
-                title: strings.settingsShowInGallery,
-                subtitle: strings.settingsShowInGallerySubtitle,
-                trailing: Switch(
-                  value: _showInGallery,
-                  semanticLabel: strings.settingsShowInGallery,
-                  onChanged: _setShowInGallery,
+              // 系统相册只有移动端有：桌面端下载的章节就在 <文档>/JMComic，
+              // 不需要「入库」这一步，开关也就不展示。
+              if (PlatformCaps.hasSystemGallery)
+                SettingRow(
+                  glyph: AppGlyphs.photos,
+                  title: strings.settingsShowInGallery,
+                  subtitle: strings.settingsShowInGallerySubtitle,
+                  trailing: Switch(
+                    value: _showInGallery,
+                    semanticLabel: strings.settingsShowInGallery,
+                    onChanged: _setShowInGallery,
+                  ),
                 ),
+              SettingRow(
+                glyph: AppGlyphs.download,
+                title: strings.settingsDownloadDir,
+                subtitle: _downloadDir == null
+                    ? strings.settingsDownloadDirFailed
+                    : (_customDir
+                        ? '${strings.downloadDirCustom} · $_downloadDir'
+                        : _downloadDir),
+                // 桌面端：行尾给「打开」「更改」两个按钮（行本身也可点打开）。
+                // 用 WindowPlatform.enabled（按 defaultTargetPlatform 判断）
+                // 而不是 PlatformCaps.isDesktop（按 dart:io 判断）：后者在
+                // Windows 主机上跑 widget 测试时也为 true，会把手机布局撑变。
+                trailing: WindowPlatform.enabled
+                    ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          TextButton(
+                            onPressed:
+                                _downloadDir == null ? _loadDownloadDir : _openDownloadDir,
+                            child: Text(strings.openFolder),
+                          ),
+                          TextButton(
+                            onPressed: _changeDownloadDir,
+                            child: Text(strings.changeDir),
+                          ),
+                        ],
+                      )
+                    : null,
               ),
             ],
           ),
@@ -508,7 +639,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
               SettingRow(
                 glyph: AppGlyphs.refresh,
                 title: strings.settingsCheckUpdate,
-                subtitle: strings.settingsCurrentVersion(_appVersion),
+                // 桌面端没有安装器：说明点下去是打开发布页，而不是直接安装。
+                subtitle: UpdatePlatform.supportsInstall
+                    ? strings.settingsCurrentVersion(_appVersion)
+                    : strings.settingsUpdateDesktop,
                 onPressed: _checkingUpdate ? null : _checkUpdate,
               ),
               SettingRow(

@@ -26,8 +26,10 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
-  Win32Window::Size size(1280, 720);
-  if (!window.Create(L"flutterjm", origin, size)) {
+  // 1280×800 在 100% 缩放下刚好放下左侧竖胶囊 + 一行 4 张卡片，
+  // 也是 720dp 断点（平板 / 桌面布局）最舒服的尺寸。
+  Win32Window::Size size(1280, 800);
+  if (!window.Create(L"JM", origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

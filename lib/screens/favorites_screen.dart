@@ -112,7 +112,9 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
 
     final page = refresh ? 1 : _page;
     try {
-      final result = await context.read<AppState>().client.favorites(page: page);
+      final result = await context.read<AppState>().client.favorites(
+        page: page,
+      );
       if (!mounted) return;
       setState(() {
         if (refresh) _cloudItems.clear();
@@ -129,10 +131,8 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
         _error = '$e';
       });
       if (_cloudItems.isNotEmpty) {
-        BannerHost.maybeOf(context)?.show(
-          context.l10n.loadFailed('$e'),
-          level: BannerLevel.error,
-        );
+        BannerHost.maybeOf(context)
+            ?.show(context.l10n.loadFailed('$e'), level: BannerLevel.error);
       }
     } finally {
       _busy = false;
@@ -191,11 +191,98 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
     var items = source;
     final selected = _selected;
     if (selected == _ungrouped) {
-      items = items.where((a) => app.folderOf(a.id) == null).toList(growable: false);
+      items = items
+          .where((a) => app.folderOf(a.id) == null)
+          .toList(growable: false);
     } else if (selected != null) {
-      items = items.where((a) => app.folderOf(a.id) == selected).toList(growable: false);
+      items = items
+          .where((a) => app.folderOf(a.id) == selected)
+          .toList(growable: false);
     }
     return filterAlbumsByQuery(items, _query.text);
+  }
+
+  /// 长按作品：移动分组 / 取消收藏。
+  Future<void> _showAlbumActions(AlbumSummary album) async {
+    final choice = await showFloatingDialog<String>(
+      context: context,
+      child: AlertDialog(
+        title: album.name,
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(context.l10n.close),
+          ),
+        ],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            _FolderOption(
+              label: context.l10n.folderMoveTo,
+              glyph: AppGlyphs.bookmarks,
+              onPressed: () => Navigator.of(context).pop('__folder__'),
+            ),
+            _FolderOption(
+              label: context.l10n.favoriteRemove,
+              glyph: AppGlyphs.delete,
+              onPressed: () => Navigator.of(context).pop('__remove__'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (choice == null || !mounted) return;
+    if (choice == '__folder__') {
+      await _pickFolder(album);
+    } else if (choice == '__remove__') {
+      await _removeFavorite(album);
+    }
+  }
+
+  /// 取消收藏：登录态走云端，未登录走本地；成功后从当前列表移除。
+  Future<void> _removeFavorite(AlbumSummary album) async {
+    final app = context.read<AppState>();
+    final strings = context.l10n;
+    final banners = BannerHost.maybeOf(context);
+
+    final confirmed = await showFloatingDialog<bool>(
+      context: context,
+      child: AlertDialog(
+        title: strings.favoriteRemove,
+        destructive: true,
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(strings.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(strings.favoriteRemove),
+          ),
+        ],
+        child: Text(strings.favoriteRemoveConfirm(album.name)),
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    try {
+      if (app.loggedIn) {
+        await app.client.removeFavorite(album.id);
+        // 云端取消成功后，本地同名影子收藏也清掉，避免登出后又出现。
+        app.removeLocalFavorite(album.id);
+        if (!mounted) return;
+        setState(() {
+          _cloudItems.removeWhere((item) => item.id == album.id);
+        });
+      } else {
+        app.removeLocalFavorite(album.id);
+      }
+      banners?.show(strings.favoriteRemoved, level: BannerLevel.success);
+    } catch (e) {
+      if (!mounted) return;
+      banners?.show(strings.loadFailed('$e'), level: BannerLevel.error);
+    }
   }
 
   Future<void> _pickFolder(AlbumSummary album) async {
@@ -273,10 +360,8 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
           final name = await _promptName(context.l10n.folderNew);
           if (name == null || !mounted) return;
           context.read<AppState>().createFavoriteFolder(name);
-          BannerHost.maybeOf(context)?.show(
-            context.l10n.folderCreated,
-            level: BannerLevel.success,
-          );
+          BannerHost.maybeOf(context)
+              ?.show(context.l10n.folderCreated, level: BannerLevel.success);
         },
         onRename: (folder) async {
           final name = await _promptName(
@@ -285,10 +370,8 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
           );
           if (name == null || !mounted) return;
           context.read<AppState>().renameFavoriteFolder(folder.id, name);
-          BannerHost.maybeOf(context)?.show(
-            context.l10n.folderRenamed,
-            level: BannerLevel.success,
-          );
+          BannerHost.maybeOf(context)
+              ?.show(context.l10n.folderRenamed, level: BannerLevel.success);
         },
         onDelete: (folder) async {
           final confirmed = await showFloatingDialog<bool>(
@@ -301,7 +384,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                   onPressed: () => Navigator.of(context).pop(false),
                   child: Text(context.l10n.cancel),
                 ),
-                FilledButton(
+                TextButton(
                   onPressed: () => Navigator.of(context).pop(true),
                   child: Text(context.l10n.folderDelete),
                 ),
@@ -312,10 +395,8 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
           if (confirmed != true || !mounted) return;
           context.read<AppState>().deleteFavoriteFolder(folder.id);
           if (_selected == folder.id) setState(() => _selected = null);
-          BannerHost.maybeOf(context)?.show(
-            context.l10n.folderDeleted,
-            level: BannerLevel.success,
-          );
+          BannerHost.maybeOf(context)
+              ?.show(context.l10n.folderDeleted, level: BannerLevel.success);
         },
       ),
     );
@@ -413,7 +494,10 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
       if (_loading) return const JmLoading();
       final error = _error;
       if (error != null && loggedIn) {
-        return JmError(message: error, onRetry: () => _loadCloud(refresh: true));
+        return JmError(
+          message: error,
+          onRetry: () => _loadCloud(refresh: true),
+        );
       }
       return JmEmpty(
         message: _query.text.trim().isNotEmpty
@@ -441,7 +525,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
           return OpenableAlbumListTile(
             album: album,
             imgHost: imgHost,
-            onLongPress: () => _pickFolder(album),
+            onLongPress: () => _showAlbumActions(album),
           );
         },
       );
@@ -459,20 +543,18 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
               crossAxisSpacing: 12,
               childAspectRatio: 0.52,
             ),
-            delegate: SliverChildBuilderDelegate(
-              (context, index) {
-                if (index >= visible.length) {
-                  return const Center(child: ActivityIndicator(size: 22));
-                }
-                final album = visible[index];
-                return OpenableAlbumCard(
-                  album: album,
-                  imgHost: imgHost,
-                  onLongPress: () => _pickFolder(album),
-                );
-              },
-              childCount: visible.length + (_more && loggedIn ? 1 : 0),
-            ),
+            delegate: SliverChildBuilderDelegate((context, index) {
+              if (index >= visible.length) {
+                return const Center(child: ActivityIndicator(size: 22));
+              }
+              final album = visible[index];
+              return OpenableAlbumCard(
+                album: album,
+                imgHost: imgHost,
+                index: index,
+                onLongPress: () => _showAlbumActions(album),
+              );
+            }, childCount: visible.length + (_more && loggedIn ? 1 : 0)),
           ),
         ),
       ],
@@ -615,7 +697,7 @@ class _NamePromptDialogState extends State<_NamePromptDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: Text(context.l10n.cancel),
         ),
-        FilledButton(
+        TextButton(
           onPressed: () => _submit(_controller.text),
           child: Text(context.l10n.confirm),
         ),

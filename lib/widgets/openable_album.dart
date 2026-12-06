@@ -12,6 +12,7 @@ import '../screens/album_detail_screen.dart';
 import '../state/app_state.dart';
 import '../ui/album_card.dart';
 import '../ui/icons/icons.dart';
+import '../ui/motion.dart';
 
 /// 卡片里的封面比例（3:4 竖版），和网格 / 列表 / 旧 `CoverImage` 一致。
 const double _coverRatio = 3 / 4;
@@ -62,6 +63,7 @@ class OpenableAlbumCard extends StatefulWidget {
     required this.album,
     required this.imgHost,
     this.onLongPress,
+    this.index = 0,
   });
 
   final AlbumSummary album;
@@ -69,6 +71,9 @@ class OpenableAlbumCard extends StatefulWidget {
 
   /// 覆盖默认的长按行为（默认是「屏蔽该作者」）。收藏页用它来分配本地分组。
   final VoidCallback? onLongPress;
+
+  /// 在列表里的位置，用于桌面端的错峰入场（见 [JmEntrance]）。
+  final int index;
 
   @override
   State<OpenableAlbumCard> createState() => _OpenableAlbumCardState();
@@ -81,21 +86,26 @@ class _OpenableAlbumCardState extends State<OpenableAlbumCard> {
   @override
   Widget build(BuildContext context) {
     final album = widget.album;
-    return GestureDetector(
-      onLongPress: widget.onLongPress ?? () => _maybeBlockAuthor(context, album),
-      child: AlbumCard(
-        album: album,
-        imgHost: widget.imgHost,
-        heroTag: _heroTag,
-        onPressed: () {
-          _openWithHaptic(
-            () => _openAlbumDetail(
-              context,
-              album: album,
-              heroTag: _heroTag,
-            ),
-          );
-        },
+    return JmEntrance(
+      index: widget.index,
+      enabled: jmMotionOn(context) &&
+          widget.index < JmEntrance.indexLimit,
+      child: GestureDetector(
+        onLongPress: widget.onLongPress ?? () => _maybeBlockAuthor(context, album),
+        child: AlbumCard(
+          album: album,
+          imgHost: widget.imgHost,
+          heroTag: _heroTag,
+          onPressed: () {
+            _openWithHaptic(
+              () => _openAlbumDetail(
+                context,
+                album: album,
+                heroTag: _heroTag,
+              ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -199,6 +209,7 @@ class OpenableAlbumListTile extends StatefulWidget {
     required this.album,
     required this.imgHost,
     this.onLongPress,
+    this.index = 0,
   });
 
   final AlbumSummary album;
@@ -206,6 +217,9 @@ class OpenableAlbumListTile extends StatefulWidget {
 
   /// 覆盖默认的长按行为（默认是「屏蔽该作者」）。收藏页用它来分配本地分组。
   final VoidCallback? onLongPress;
+
+  /// 在列表里的位置，用于桌面端的错峰入场（见 [JmEntrance]）。
+  final int index;
 
   @override
   State<OpenableAlbumListTile> createState() => _OpenableAlbumListTileState();
@@ -217,17 +231,21 @@ class _OpenableAlbumListTileState extends State<OpenableAlbumListTile> {
   @override
   Widget build(BuildContext context) {
     final album = widget.album;
-    return GestureDetector(
-      onLongPress: widget.onLongPress ?? () => _maybeBlockAuthor(context, album),
-      child: AlbumListTile(
-        album: album,
-        imgHost: widget.imgHost,
-        heroTag: _heroTag,
-        onPressed: () => _openWithHaptic(
-          () => _openAlbumDetail(
-            context,
-            album: album,
-            heroTag: _heroTag,
+    return JmEntrance(
+      index: widget.index,
+      enabled: jmMotionOn(context) && widget.index < JmEntrance.indexLimit,
+      child: GestureDetector(
+        onLongPress: widget.onLongPress ?? () => _maybeBlockAuthor(context, album),
+        child: AlbumListTile(
+          album: album,
+          imgHost: widget.imgHost,
+          heroTag: _heroTag,
+          onPressed: () => _openWithHaptic(
+            () => _openAlbumDetail(
+              context,
+              album: album,
+              heroTag: _heroTag,
+            ),
           ),
         ),
       ),
@@ -249,7 +267,7 @@ Future<void> _maybeBlockAuthor(BuildContext context, AlbumSummary album) async {
           onPressed: () => Navigator.of(context).pop(false),
           child: Text(strings.cancel),
         ),
-        FilledButton(
+        TextButton(
           onPressed: () => Navigator.of(context).pop(true),
           child: Text(strings.confirm),
         ),

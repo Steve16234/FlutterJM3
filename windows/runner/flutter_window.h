@@ -8,6 +8,9 @@
 
 #include "win32_window.h"
 
+// 自绘标题栏的窗口通道（定义在 flutter_window.cpp，全局可见以便此头文件持有）。
+class WindowChannel;
+
 // A window that does nothing but host a Flutter view.
 class FlutterWindow : public Win32Window {
  public:
@@ -28,6 +31,9 @@ class FlutterWindow : public Win32Window {
 
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
+
+  // 自绘标题栏的窗口通道（flutterjm/window）。
+  std::unique_ptr<WindowChannel> window_channel_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

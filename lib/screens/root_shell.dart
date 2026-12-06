@@ -7,6 +7,7 @@ import '../state/page_visit.dart';
 import '../l10n/l10n.dart';
 import '../l10n/jm_strings.dart';
 import '../ui/icons/icons.dart';
+import '../ui/motion.dart';
 import '../ui/vertical_dock.dart';
 import 'account_screen.dart';
 import 'home_screen.dart';
@@ -27,8 +28,20 @@ class RootShell extends StatefulWidget {
   State<RootShell> createState() => _RootShellState();
 }
 
-class _RootShellState extends State<RootShell> {
+class _RootShellState extends State<RootShell>
+    with SingleTickerProviderStateMixin {
   int _index = 0;
+
+  /// 桌面端切页签时的淡入：桌面没有手机那种转场，直接换页太生硬，
+  /// 用 0.35 → 1 的 170ms 淡入把两页接上（内容不位移，避免误以为页面在滚）。
+  late final AnimationController _tabFade = AnimationController(
+    vsync: this,
+    duration: jmTabFadeDuration,
+    value: 1,
+  );
+  late final Animation<double> _tabOpacity = _tabFade.drive(
+    Tween<double>(begin: 0.35, end: 1),
+  );
 
   static const List<Widget> _pages = <Widget>[
     HomeScreen(),
@@ -53,6 +66,7 @@ class _RootShellState extends State<RootShell> {
   @override
   void dispose() {
     requestedTab.removeListener(_onRequestedTab);
+    _tabFade.dispose();
     super.dispose();
   }
 
@@ -73,6 +87,8 @@ class _RootShellState extends State<RootShell> {
     });
     // 通知空态插图：页面访问发生变化，切回的页面要重播入场动画。
     bumpPageVisit();
+    // 桌面端补一次淡入；手机端保持原来的瞬切（有 dock 的弹性反馈就够）。
+    if (jmMotionOn(context)) _tabFade.forward(from: 0);
   }
 
   /// 四个页签的图标与文案；第三页随登录态在「登录 / 我的」之间切换。
@@ -97,12 +113,15 @@ class _RootShellState extends State<RootShell> {
     final loggedIn = context.select<AppState, bool>((app) => app.loggedIn);
     final tabs = _tabs(loggedIn, context.l10n);
 
-    final body = IndexedStack(
-      index: _index,
-      children: <Widget>[
-        for (var i = 0; i < _pages.length; i++)
-          _built[i] ? _pages[i] : const SizedBox.shrink(),
-      ],
+    final body = FadeTransition(
+      opacity: _tabOpacity,
+      child: IndexedStack(
+        index: _index,
+        children: <Widget>[
+          for (var i = 0; i < _pages.length; i++)
+            _built[i] ? _pages[i] : const SizedBox.shrink(),
+        ],
+      ),
     );
 
     final scheme = context.colorScheme;

@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'http_client.dart';
+
 /// 一条「有新版本」的信息。
 class UpdateInfo {
   const UpdateInfo({
@@ -12,6 +14,7 @@ class UpdateInfo {
     required this.apkName,
     this.buildNumber,
     this.apkSize = 0,
+    this.releaseUrl = '',
   });
 
   /// 原始 tag（形如 `build-23` 或 `v1.2.3`）。
@@ -35,6 +38,9 @@ class UpdateInfo {
   /// Release API 给的 APK 字节数，用于下载完成后校验是否完整。
   /// 为 0 表示服务端没给，此时跳过大小校验。
   final int apkSize;
+
+  /// Release 页面地址（`html_url`）。桌面端点「下载」时交给浏览器打开。
+  final String releaseUrl;
 
   /// 优先镜像的下载地址。
   String get mirrorUrl => '${UpdateService.mirrorPrefix}$apkUrl';
@@ -96,7 +102,7 @@ class UpdateService {
     required String currentVersion,
     int? localBuild,
   }) async {
-    final httpClient = client ?? http.Client();
+    final httpClient = client ?? JmHttpClient.create();
     for (final url in _apiCandidates) {
       try {
         final res = await httpClient
@@ -175,6 +181,7 @@ class UpdateService {
     final display = tag.startsWith('v') || tag.startsWith('V')
         ? tag.substring(1)
         : tag;
+    final releaseUrl = '${json['html_url'] ?? ''}'.trim();
     return UpdateInfo(
       tag: tag,
       version: display,
@@ -183,6 +190,10 @@ class UpdateService {
       apkName: apkName!,
       buildNumber: parseBuildTag(tag),
       apkSize: apkSize,
+      // 拿不到 html_url（镜像改写过响应）时回落到仓库的 releases 列表。
+      releaseUrl: releaseUrl.isNotEmpty
+          ? releaseUrl
+          : 'https://github.com/$repo/releases/tag/$tag',
     );
   }
 

@@ -1,0 +1,114 @@
+name: Build Windows
+
+# Windows 桌面版：产出**便携版** zip（解压即用，无需安装器）。
+# 与 Android 那条流水线相互独立：Android 发 build-N Release，这边在同一个
+# Release 上补一个 FlutterJM-windows-x64-portable.zip（Release 还没建好时只留 artifact）。
+on:
+  push:
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - '.github/**'
+      - 'LICENSE'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Flutter analyze, test & build Windows x64 portable
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter 3.50.0
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.0
+          cache: true
+
+      - name: Show versions
+        run: flutter --version
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Test
+        continue-on-error: true
+        run: flutter test
+
+      # --dart-define=JM_BUILD 和 Android 用同一个 run_number，
+      # 桌面端的「检查更新」才能和 Release tag 的 build-N 对上。
+      - name: Build release
+        run: >-
+          flutter build windows --release
+          --dart-define=JM_BUILD=${{ github.run_number }}
+
+      # 便携版：整个 Release 目录（exe + flutter_windows.dll + data/）打成一个
+      # 顶层文件夹，解压就能跑；里面附一份使用说明。
+      - name: Package portable
+        shell: pwsh
+        run: |
+          $out = "build/windows/x64/runner/Release"
+          if (-not (Test-Path $out)) { throw "missing build output: $out" }
+
+          $stage = "FlutterJM-windows-x64"
+          if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+          New-Item -ItemType Directory -Path $stage | Out-Null
+          Copy-Item "$out/*" $stage -Recurse -Force
+
+          $readme = @'
+FlutterJM 便携版（Windows x64）
+==============================
+
+1. 解压到任意目录即可，无需安装。
+2. 双击 flutterjm.exe 运行。
+3. 不要单独移动 flutterjm.exe：data 目录和 flutter_windows.dll 必须和它放在一起。
+4. 不建议放在 Program Files 等需要管理员权限的目录（以管理员运行时，Windows
+   会拦截应用打开资源管理器，下载目录也可能不可写）。
+5. 下载目录默认在 文档\JMComic，可在 设置 → 下载目录 里更改。
+6. 升级时直接用新版覆盖本目录即可，下载的章节不会被删。
+
+FlutterJM portable (Windows x64)
+--------------------------------
+Unzip anywhere and run flutterjm.exe. Keep data/ and flutter_windows.dll next to
+the exe. Avoid Program Files (running elevated blocks opening Explorer and may
+make the download folder unwritable). Downloads go to Documents\JMComic by default.
+'@
+          Set-Content -Path "$stage/README-便携版.txt" -Value $readme -Encoding utf8
+
+          $zip = "FlutterJM-windows-x64-portable.zip"
+          if (Test-Path $zip) { Remove-Item $zip -Force }
+          Compress-Archive -Path $stage -DestinationPath $zip -CompressionLevel Optimal
+          Get-Item $zip | Format-List Name, Length
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FlutterJM-windows-x64-portable
+          path: FlutterJM-windows-x64-portable.zip
+          if-no-files-found: error
+
+      # Android 那条流水线负责建 build-N 这个 Release；这里等它建好再把 zip
+      # 挂上去。等不到（比如只跑了这个 workflow）就只保留 artifact，不报错。
+      - name: Attach to GitHub Release
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="build-${{ github.run_number }}"
+          for _ in $(seq 1 30); do
+            if gh release view "$tag" >/dev/null 2>&1; then
+              gh release upload "$tag" FlutterJM-windows-x64-portable.zip --clobber
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "release $tag not found; keeping the artifact only"

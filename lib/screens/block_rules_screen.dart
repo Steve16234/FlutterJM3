@@ -249,7 +249,7 @@ class _TextPromptDialogState extends State<_TextPromptDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: Text(context.l10n.cancel),
         ),
-        FilledButton(
+        TextButton(
           onPressed: () => Navigator.of(context).pop(_submit(_controller.text)),
           child: Text(context.l10n.add),
         ),

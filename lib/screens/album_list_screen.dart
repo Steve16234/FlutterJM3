@@ -215,6 +215,7 @@ class _PagedAlbumScreenState extends State<PagedAlbumScreen> {
               (context, index) => OpenableAlbumCard(
                 album: items[index],
                 imgHost: imgHost,
+                index: index,
               ),
               childCount: items.length,
             ),

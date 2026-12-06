@@ -46,7 +46,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'test-tag');
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.tap(find.widgetWithText(TextButton, 'Add'));
     await tester.pumpAndSettle();
 
     expect(app.blockedTags, contains('test-tag'));

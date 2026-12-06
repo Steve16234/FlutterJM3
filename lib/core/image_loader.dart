@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import '../l10n/jm_strings.dart';
 
 import 'image_unscramble.dart';
+import 'http_client.dart';
 import 'page_cache.dart';
 
 /// 页图加载器：缓存 -> 下载 -> 解码 -> 必要时还原乱序。
@@ -14,7 +15,7 @@ import 'page_cache.dart';
 /// 再进来、甚至重启 App，都不会重新下载已经看过的页。
 class PageImageLoader {
   PageImageLoader({http.Client? client, PageCache? cache})
-      : _client = client ?? http.Client(),
+      : _client = client ?? JmHttpClient.create(),
         _cache = cache ?? PageCache.instance;
 
   /// 全局共享实例：所有阅读器共用一个缓存池。

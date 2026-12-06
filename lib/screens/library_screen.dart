@@ -6,6 +6,7 @@ import '../data/models.dart';
 import '../state/app_state.dart';
 import '../ui/icons/icons.dart';
 import '../ui/page.dart';
+import '../ui/page_route.dart';
 import '../ui/rows.dart';
 import '../ui/section.dart';
 import '../ui/states.dart';
@@ -118,14 +119,14 @@ class _LibraryScreenState extends State<LibraryScreen>
 
   void _openWeek() {
     Navigator.of(context).push(
-      CardPageRoute<void>(builder: (_) => const WeekScreen()),
+      JmPageRoute<void>(builder: (_) => const WeekScreen()),
     );
   }
 
   void _openRandom() {
     final client = context.read<AppState>().client;
     Navigator.of(context).push(
-      CardPageRoute<void>(
+      JmPageRoute<void>(
         builder: (_) => PagedAlbumScreen(
           title: context.l10n.libraryRandom,
           asGrid: true,
@@ -145,7 +146,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   void _openCategory(Category category, {SubCategory? sub}) {
     final client = context.read<AppState>().client;
     Navigator.of(context).push(
-      CardPageRoute<void>(
+      JmPageRoute<void>(
         builder: (_) => PagedAlbumScreen(
           title: category.name,
           subtitle: sub?.name,

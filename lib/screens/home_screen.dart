@@ -488,6 +488,7 @@ class _HomeScreenState extends State<HomeScreen>
           (context, index) => OpenableAlbumCard(
             album: albums[index],
             imgHost: imgHost,
+            index: index,
           ),
           childCount: albums.length,
         ),

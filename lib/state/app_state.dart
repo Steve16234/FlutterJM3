@@ -24,11 +24,11 @@ class AppState extends ChangeNotifier {
     HistoryStore? history,
     FavoriteFolderStore? favoriteFolders,
     LocalFavoriteStore? localFavorites,
-  })  : client = client ?? GatewayClient(),
-        settings = settings ?? SettingsStore(),
-        historyStore = history ?? HistoryStore(),
-        favoriteFolderStore = favoriteFolders ?? FavoriteFolderStore(),
-        localFavoriteStore = localFavorites ?? LocalFavoriteStore() {
+  }) : client = client ?? GatewayClient(),
+       settings = settings ?? SettingsStore(),
+       historyStore = history ?? HistoryStore(),
+       favoriteFolderStore = favoriteFolders ?? FavoriteFolderStore(),
+       localFavoriteStore = localFavorites ?? LocalFavoriteStore() {
     // 服务端 401：登录态失效，清存档并刷新 UI。
     this.client.onAuthExpired = _onAuthExpired;
   }
@@ -94,8 +94,6 @@ class AppState extends ChangeNotifier {
   bool _pendingWrite = false;
   bool _disposed = false;
 
-
-
   JmThemeMode get themeMode => _themeMode;
 
   /// 界面语言。
@@ -141,7 +139,8 @@ class AppState extends ChangeNotifier {
   List<String> get lines => List<String>.unmodifiable(_lines);
 
   /// 各线路的最新测速结果。
-  Map<String, LineProbe> get probes => Map<String, LineProbe>.unmodifiable(_probes);
+  Map<String, LineProbe> get probes =>
+      Map<String, LineProbe>.unmodifiable(_probes);
 
   /// 是否正在测速。
   bool get probing => _probing;
@@ -194,34 +193,48 @@ class AppState extends ChangeNotifier {
     required Iterable<String> tags,
     required String author,
     String title = '',
-  }) =>
-      content_block.isAlbumBlocked(
-        blockedTags: _blockedTags,
-        blockedAuthors: _blockedAuthors,
-        tags: tags,
-        author: author,
-        title: title,
-      );
+  }) => content_block.isAlbumBlocked(
+    blockedTags: _blockedTags,
+    blockedAuthors: _blockedAuthors,
+    tags: tags,
+    author: author,
+    title: title,
+  );
 
   /// 详情作品是否命中屏蔽规则（作者是列表）。
   bool isDetailBlocked({
     required Iterable<String> tags,
     required Iterable<String> authors,
     String title = '',
-  }) =>
-      content_block.isAlbumBlocked(
-        blockedTags: _blockedTags,
-        blockedAuthors: _blockedAuthors,
-        tags: tags,
-        authors: authors,
-        title: title,
-      );
+  }) => content_block.isAlbumBlocked(
+    blockedTags: _blockedTags,
+    blockedAuthors: _blockedAuthors,
+    tags: tags,
+    authors: authors,
+    title: title,
+  );
+
+  /// 详情作品命中的第一个屏蔽词（原样），未命中返回 null。
+  ///
+  /// 用于 JM 号直达时的「命中屏蔽词，仍要查看吗」提示；与 [isDetailBlocked]
+  /// 使用同一套匹配规则。
+  String? matchedBlockTermForDetail({
+    required Iterable<String> tags,
+    required Iterable<String> authors,
+    String title = '',
+  }) => content_block.findMatchedBlockTerm(
+    blockedTags: _blockedTags,
+    blockedAuthors: _blockedAuthors,
+    tags: tags,
+    authors: authors,
+    title: title,
+  );
 
   /// 评论正文是否命中评论屏蔽词。
   bool isCommentBlocked(String content) => content_block.isCommentBlocked(
-        content: content,
-        blockedWords: _blockedCommentWords,
-      );
+    content: content,
+    blockedWords: _blockedCommentWords,
+  );
 
   /// 图片 CDN 根地址。
   String get imgHost => client.imgHost;
@@ -617,13 +630,12 @@ class AppState extends ChangeNotifier {
     unawaited(_persistFavoriteFolders());
   }
 
-  Future<void> _persistFavoriteFolders() =>
-      favoriteFolderStore.write(
-        FavoriteFolderData(
-          folders: List<LocalFavoriteFolder>.of(_favFolders),
-          assignments: Map<String, String>.of(_favAssignments),
-        ),
-      );
+  Future<void> _persistFavoriteFolders() => favoriteFolderStore.write(
+    FavoriteFolderData(
+      folders: List<LocalFavoriteFolder>.of(_favFolders),
+      assignments: Map<String, String>.of(_favAssignments),
+    ),
+  );
 
   // ------------------------------------------------------------ 本地收藏
 
@@ -631,26 +643,37 @@ class AppState extends ChangeNotifier {
   bool toggleLocalFavorite(AlbumSummary album) {
     final id = album.id.trim();
     if (id.isEmpty) return false;
-    final exists = _localFavorites.any((f) => f.id == id);
-    if (exists) {
-      _localFavorites = _localFavorites
-          .where((f) => f.id != id)
-          .toList(growable: false);
-      // 取消收藏顺带清掉它的本地分组归属。
-      if (_favAssignments.containsKey(id)) {
-        final next = <String, String>{..._favAssignments}..remove(id);
-        _favAssignments = next;
-        unawaited(_persistFavoriteFolders());
-      }
-    } else {
-      _localFavorites = <LocalFavorite>[
-        LocalFavorite.fromSummary(album),
-        ..._localFavorites,
-      ];
+    if (isFavorite(id)) {
+      // 取消收藏顺带清掉它的本地分组归属（统一走 removeLocalFavorite）。
+      removeLocalFavorite(id);
+      return false;
+    }
+    _localFavorites = <LocalFavorite>[
+      LocalFavorite.fromSummary(album),
+      ..._localFavorites,
+    ];
+    notifyListeners();
+    unawaited(localFavoriteStore.write(_localFavorites));
+    return true;
+  }
+
+  /// 取消本地收藏（不存在时返回 false）。
+  bool removeLocalFavorite(String albumId) {
+    final id = albumId.trim();
+    if (id.isEmpty) return false;
+    if (!_localFavorites.any((f) => f.id == id)) return false;
+    _localFavorites = _localFavorites
+        .where((f) => f.id != id)
+        .toList(growable: false);
+    // 取消收藏顺带清掉它的本地分组归属。
+    if (_favAssignments.containsKey(id)) {
+      final next = <String, String>{..._favAssignments}..remove(id);
+      _favAssignments = next;
+      unawaited(_persistFavoriteFolders());
     }
     notifyListeners();
     unawaited(localFavoriteStore.write(_localFavorites));
-    return !exists;
+    return true;
   }
 
   /// 标记若干本地收藏已上报云端（同步后调用）。

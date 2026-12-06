@@ -9,11 +9,15 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 import 'core/language.dart';
 import 'core/page_cache.dart';
 import 'core/theme_mode.dart';
+import 'core/window_platform.dart';
 import 'l10n/l10n.dart';
 import 'screens/start_screen.dart';
 import 'state/app_state.dart';
 import 'theme/prism_host.dart';
 import 'theme/prism_theme.dart';
+import 'ui/desktop_shortcuts.dart';
+import 'ui/glass_prewarm.dart';
+import 'ui/window_title_bar.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -24,6 +28,11 @@ void main() {
 
 class FlutterJMApp extends StatelessWidget {
   const FlutterJMApp({super.key});
+
+  /// 桌面端快捷键（Esc / Alt+← / 鼠标侧键）要靠它找到当前 Navigator 栈，
+  /// 因为这些快捷键挂在 Navigator **外面**（见 DesktopNavigationShortcuts）。
+  static final GlobalKey<NavigatorState> _navigatorKey =
+      GlobalKey<NavigatorState>();
 
   @override
   Widget build(BuildContext context) {
@@ -44,6 +53,7 @@ class FlutterJMApp extends StatelessWidget {
           return prism.PrismApp(
             title: 'JM',
             debugShowCheckedModeBanner: false,
+            navigatorKey: _navigatorKey,
             theme: PrismTheme.light(),
             darkTheme: PrismTheme.dark(),
             // 领域枚举 → prism 的 ThemeMode，只在这里映射一次。
@@ -84,8 +94,29 @@ class FlutterJMApp extends StatelessWidget {
             // home 里：home 只是 Navigator 的第一个路由，被 pushReplacement /
             // push 出来的新页（例如起始页 → RootShell）是 Navigator 的兄弟路由，
             // 不在 home 的子树下，会报 `No ViewScope found above RootShell`。
-            builder: (context, navigator) =>
-                JmViewScope(child: navigator ?? const SizedBox.shrink()),
+            // Windows：无边框 + 自绘标题栏，内容从标题栏下方铺满窗口；
+            // 其它平台原样返回 navigator（系统标题栏保持不变）。
+            builder: (context, navigator) => WindowTitleBar(
+              child: JmViewScope(
+                windowControls: WindowPlatform.enabled
+                    ? const Size(138, 0)
+                    : Size.zero,
+                child: DesktopNavigationShortcuts(
+                  navigatorKey: _navigatorKey,
+                  child: Stack(
+                    children: <Widget>[
+                      navigator ?? const SizedBox.shrink(),
+                      // 启动时预热玻璃 shader：否则第一次绘制玻璃（进主界面）
+                      // 会在 UI 线程上卡 2 秒以上。只在 Windows 上做，避免改变
+                      // Android 的冷启动时序。
+                      JmGlassPrewarm(
+                        enabled: settings.glass && WindowPlatform.enabled,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
             home: const StartScreen(),
           );
         },

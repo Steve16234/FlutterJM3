@@ -37,7 +37,8 @@ Future<void> openAlbumPreviewFromCenter(
   }
 
   // 兜底：仍取中上方，但尺寸按屏幕宽度的 1/3 收敛，避免在宽屏上张得太大。
-  final origin = rectFromKey ??
+  final origin =
+      rectFromKey ??
       Rect.fromCenter(
         center: Offset(size.width / 2, size.height * 0.44),
         width: size.width * 0.3,
@@ -66,7 +67,7 @@ Future<void> openAlbumPreviewFromCenter(
         openColor: SurfaceLevel.page.colorOf(scheme),
         // 铺满全屏时的圆角跟随屏幕圆角（Android 12+ / iOS 上报了才有，否则为 0）。
         endRadius: displayRadiusOf(context).topLeft.x,
-        child: AlbumDetailScreen(albumId: albumId),
+        child: AlbumDetailScreen(albumId: albumId, promptBlock: true),
       ),
     ),
   );
@@ -118,12 +119,13 @@ class _ContainerMorph extends StatelessWidget {
             final stretch = Curves.easeOutCubic.transform(t);
             final rect = Rect.lerp(origin, Offset.zero & size, stretch)!;
             final radius = BorderRadius.all(
-              Radius.circular(
-                lerpDouble(originRadius, endRadius, stretch)!,
-              ),
+              Radius.circular(lerpDouble(originRadius, endRadius, stretch)!),
             );
-            final fill =
-                Color.lerp(originColor, openColor, Curves.easeOut.transform(t))!;
+            final fill = Color.lerp(
+              originColor,
+              openColor,
+              Curves.easeOut.transform(t),
+            )!;
             final span = 1 - _contentFadeStart;
             final opacity = Curves.easeOut.transform(
               ((t - _contentFadeStart) / span).clamp(0.0, 1.0),
