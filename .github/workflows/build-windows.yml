@@ -5,10 +5,10 @@ name: Build Windows
 # Release 上补一个 FlutterJM-windows-x64-portable.zip（Release 还没建好时只留 artifact）。
 on:
   push:
+    # 改 CI 本身也要跑一次，否则修 workflow 的提交永远不会被验证。
     paths-ignore:
       - '**/*.md'
       - 'docs/**'
-      - '.github/**'
       - 'LICENSE'
   workflow_dispatch:
 
@@ -52,6 +52,9 @@ jobs:
 
       # 便携版：整个 Release 目录（exe + flutter_windows.dll + data/）打成一个
       # 顶层文件夹，解压就能跑；里面附一份使用说明。
+      #
+      # 注意：这里不能用 PowerShell 的 here-string（@'...'@），它的结束符必须
+      # 顶格，而 YAML 的 block scalar 里所有行都是缩进的，会导致语法错误。
       - name: Package portable
         shell: pwsh
         run: |
@@ -63,24 +66,30 @@ jobs:
           New-Item -ItemType Directory -Path $stage | Out-Null
           Copy-Item "$out/*" $stage -Recurse -Force
 
-          $readme = @'
-FlutterJM 便携版（Windows x64）
-==============================
+          # 构建目录里可能残留本机跑出来的下载目录（下载根兜底到 exe 旁边时会有），
+          # 那是用户数据，不能打进包里。
+          foreach ($junk in @("$stage/JMComic", "$stage/share")) {
+            if (Test-Path $junk) { Remove-Item $junk -Recurse -Force }
+          }
 
-1. 解压到任意目录即可，无需安装。
-2. 双击 flutterjm.exe 运行。
-3. 不要单独移动 flutterjm.exe：data 目录和 flutter_windows.dll 必须和它放在一起。
-4. 不建议放在 Program Files 等需要管理员权限的目录（以管理员运行时，Windows
-   会拦截应用打开资源管理器，下载目录也可能不可写）。
-5. 下载目录默认在 文档\JMComic，可在 设置 → 下载目录 里更改。
-6. 升级时直接用新版覆盖本目录即可，下载的章节不会被删。
-
-FlutterJM portable (Windows x64)
---------------------------------
-Unzip anywhere and run flutterjm.exe. Keep data/ and flutter_windows.dll next to
-the exe. Avoid Program Files (running elevated blocks opening Explorer and may
-make the download folder unwritable). Downloads go to Documents\JMComic by default.
-'@
+          $readme = @(
+            'FlutterJM 便携版（Windows x64）',
+            '==============================',
+            '',
+            '1. 解压到任意目录即可，无需安装。',
+            '2. 双击 flutterjm.exe 运行。',
+            '3. 不要单独移动 flutterjm.exe：data 目录和 flutter_windows.dll 必须和它放在一起。',
+            '4. 不建议放在 Program Files 等需要管理员权限的目录（以管理员运行时，Windows',
+            '   会拦截应用打开资源管理器，下载目录也可能不可写）。',
+            '5. 下载目录默认在 文档\JMComic，可在 设置 → 下载目录 里更改。',
+            '6. 升级时直接用新版覆盖本目录即可，下载的章节不会被删。',
+            '',
+            'FlutterJM portable (Windows x64)',
+            '--------------------------------',
+            'Unzip anywhere and run flutterjm.exe. Keep data/ and flutter_windows.dll next to',
+            'the exe. Avoid Program Files (running elevated blocks opening Explorer and may',
+            'make the download folder unwritable). Downloads go to Documents\JMComic by default.'
+          ) -join "`n"
           Set-Content -Path "$stage/README-便携版.txt" -Value $readme -Encoding utf8
 
           $zip = "FlutterJM-windows-x64-portable.zip"
