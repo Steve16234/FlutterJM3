@@ -171,39 +171,38 @@ jobs:
           Compress-Archive -Path $stage -DestinationPath $zip -CompressionLevel Optimal
           Get-Item $zip | Format-List Name, Length
 
-      # 自解压单文件：7-Zip SFX，双击后解压到 %LOCALAPPDATA%\FlutterJM 并启动。
-      # config.txt 必须放在压缩包**根目录**，SFX 模块才会读到它。
+      # 自解压单文件（WinRAR SFX）：双击后静默解压到 exe 所在目录并启动。
+      # 用 WinRAR 而不是 7-Zip：7-Zip 标准 SFX 不支持静默安装配置。
+      # 不用 TempMode：它会在 Setup 返回后立刻删临时目录，而 Flutter 首帧要
+      # 编译 shader（几秒），此时目录已经被删 → 应用起不来。
       - name: Package self-extracting exe
         shell: pwsh
         run: |
           $stage = "FlutterJM-windows-x64"
           if (-not (Test-Path $stage)) { throw "missing staging dir: $stage" }
 
-          $sevenZip = Join-Path $env:ProgramFiles '7-Zip\7z.exe'
-          if (-not (Test-Path $sevenZip)) {
-            $sevenZip = Join-Path ${env:ProgramFiles(x86)} '7-Zip\7z.exe'
+          $rar = Join-Path ${env:ProgramFiles} 'WinRAR\Rar.exe'
+          if (-not (Test-Path $rar)) {
+            $rar = Join-Path ${env:ProgramFiles(x86)} 'WinRAR\Rar.exe'
           }
-          if (-not (Test-Path $sevenZip)) { throw "7-Zip not found on runner" }
+          if (-not (Test-Path $rar)) { throw "WinRAR not found on runner" }
 
-          # UTF-8 无 BOM；SFX 只认这种带 ;!@Install@! 标记的配置。
-          $cfg = @(
-            ';!@Install@!UTF-8!',
-            'Title="FlutterJM"',
-            'InstallPath="%LOCALAPPDATA%\FlutterJM"',
-            'RunProgram="flutterjm.exe"',
-            'GUIMode="2"',
-            ';!@InstallEnd@!'
-          ) -join "`r`n"
-          [System.IO.File]::WriteAllText(
-            (Join-Path $stage 'config.txt'),
-            $cfg,
-            (New-Object System.Text.UTF8Encoding($false))
-          )
+          # WinRAR SFX 的配置是压缩包注释，用 -z 指定；必须是 ASCII。
+          # 不用 TempMode / Path=：实测都会让 Setup 起不来或解压失败。
+          # 静默解压到 exe 所在目录（用户把 exe 放哪个文件夹，就在那展开），
+          # 然后 Setup 启动 flutterjm.exe。
+          $cfg = ".\sfx.conf"
+          @(
+            'Setup=flutterjm.exe',
+            'Silent=2',
+            'Overwrite=1',
+            'Title=FlutterJM'
+          ) | Set-Content $cfg -Encoding ASCII
 
           $sfx = "FlutterJM-windows-x64.exe"
           if (Test-Path $sfx) { Remove-Item $sfx -Force }
-          & $sevenZip a -sfx -mx=9 -bso0 -bsp0 $sfx ".\$stage\*"
-          if ($LASTEXITCODE -ne 0) { throw "7z sfx failed with $LASTEXITCODE" }
+          & $rar a -sfx -ep1 -cfg- "-z.\sfx.conf" -m5 -y $sfx ".\$stage\*"
+          if ($LASTEXITCODE -ne 0) { throw "WinRAR SFX failed with $LASTEXITCODE" }
           Get-Item $sfx | Format-List Name, Length
 
       - name: Upload portable artifacts
